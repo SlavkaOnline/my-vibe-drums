@@ -1,0 +1,16 @@
+title: Вместе: хай-хэт, малый и бочка
+id: 15-sync-hat-snare-kick
+tempo: 60
+time: 4/4
+grid: 8
+origin: starter
+
+[1-2]
+HH | x-x- x-x- |
+SD | x-x- x-x- |
+BD | x-x- x-x- |
+
+[3-4]
+HH | xxxx xxxx |
+SD | --x- --x- |
+BD | x-x- x-x- |

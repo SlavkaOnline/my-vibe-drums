@@ -1,0 +1,14 @@
+title: Вместе: малый и бочка
+id: 13-sync-snare-kick
+tempo: 60
+time: 4/4
+grid: 8
+origin: starter
+
+[1-2]
+SD | x-x- x-x- |
+BD | x-x- x-x- |
+
+[3-4]
+SD | x-x- x-x- |
+BD | x--- x--- |
