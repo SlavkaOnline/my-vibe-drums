@@ -164,7 +164,7 @@ public sealed class PracticeViewTests
         var last = new PracticeView(lesson, ScoreGlyphs.Unicode).Render(new(lesson, plan, true, [], null, null), 76, 23).ToString().Split('\n')[^1];
 
         Assert.Contains("Esc - ", last);
-        Assert.Matches("(выйти|выделение)$", last);
+        Assert.Matches("(выйти|весь урок)$", last);
     }
 
     [Fact]

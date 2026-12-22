@@ -368,10 +368,13 @@ public sealed class TerminalAppTests : IDisposable
 
         await Shows("готов");
         _keyboard.Press(ConsoleKey.RightArrow);
-        _keyboard.Press(ConsoleKey.RightArrow);
-        await Shows("повтор 2-2");
+        await Shows("темп 201");
+        _keyboard.Press(ConsoleKey.LeftArrow);
         _keyboard.Press(ConsoleKey.RightArrow, shift: true);
-        await Shows("повтор 2-3");
+        _keyboard.Press(ConsoleKey.RightArrow, shift: true);
+        await Shows("будет только такт 2");
+        _keyboard.Type('ъ');
+        await Shows("будут такты 2-3");
         _keyboard.Press(ConsoleKey.Spacebar);
         await Shows("проход 1");
         _keyboard.Type('-');

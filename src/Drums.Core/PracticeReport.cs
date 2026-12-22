@@ -25,6 +25,9 @@ public sealed record PracticeReport(
     /// <summary>Рука и нога на одной доле. Пусто, если в уроке они нигде не сошлись.</summary>
     public ImmutableList<LimbGap> Limbs { get; init; } = [];
 
+    /// <summary>Нет, если ударов подряд слишком мало.</summary>
+    public Evenness? Evenness { get; init; }
+
     private const int EnoughMistakes = 2;
     private const double GoodPercent = 85;
 
@@ -47,6 +50,7 @@ public sealed record PracticeReport(
             bars.Count > 1 && worst is [var (bar, _)] ? bar : null)
         {
             Limbs = LimbGap.Of(passes.Select(pass => pass.Score)),
+            Evenness = Evenness.Of(time, passes.Select(pass => pass.Score)),
         };
     }
 

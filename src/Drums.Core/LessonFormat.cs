@@ -52,6 +52,11 @@ public static partial class LessonFormat
         Field("tempo", $"{lesson.Tempo}");
         Field("time", $"{lesson.Time.Beats}/{lesson.Time.Unit}");
         Field("strict-zones", lesson.StrictZones ? "true" : "false");
+        if (lesson.Muting is { } muting)
+        {
+            Field("mute", $"{muting.Audible}/{muting.Silent}");
+        }
+
         switch (lesson.Origin)
         {
             case Starter:
@@ -136,7 +141,7 @@ public static partial class LessonFormat
     {
         private static readonly ImmutableHashSet<string> Keys =
         [
-            "title", "id", "tempo", "time", "grid", "strict-zones",
+            "title", "id", "tempo", "time", "grid", "strict-zones", "mute",
             "origin", "source", "source-bars", "reason", "target-tempo",
         ];
 
@@ -159,6 +164,7 @@ public static partial class LessonFormat
             var time = Time();
             var grid = _fields.TryGetValue("grid", out var field) ? ReadGrid(field.Line, field.Value) : Grid.Sixteenths;
             var strict = Flag("strict-zones");
+            var muting = Mute();
             var origin = Origin();
 
             if (body < 0)
@@ -172,7 +178,7 @@ public static partial class LessonFormat
 
             return _errors.Count > 0
                 ? new InvalidLesson([.. _errors.OrderBy(error => error.Line)])
-                : new ParsedLesson(new Lesson(Text("id") is { Length: > 0 } id ? id : fallbackId, title, tempo, time!, strict, origin, _bars.ToImmutable()));
+                : new ParsedLesson(new Lesson(Text("id") is { Length: > 0 } id ? id : fallbackId, title, tempo, time!, strict, origin, _bars.ToImmutable()) { Muting = muting });
         }
 
         private void Error(int line, string reason) => _errors.Add(new LessonError(line, reason));
@@ -246,6 +252,25 @@ public static partial class LessonFormat
             }
 
             Error(_fields["time"].Line, $"размер записывается как 4/4 или 6/8, знаменатель 4 или 8, указано «{text}»");
+            return null;
+        }
+
+        private Muting? Mute()
+        {
+            var text = Text("mute");
+            if (text.Length == 0)
+            {
+                return null;
+            }
+
+            if (Signature().Match(text) is { Success: true } match
+                && int.Parse(match.Groups[1].ValueSpan) is <= Muting.MaxBars and var audible
+                && int.Parse(match.Groups[2].ValueSpan) is >= 1 and <= Muting.MaxBars and var silent)
+            {
+                return new Muting(audible, silent);
+            }
+
+            Error(_fields["mute"].Line, $"поле «mute» записывается как 1/1: такты с кликом и без него, до {Muting.MaxBars}. Указано «{text}»");
             return null;
         }
 

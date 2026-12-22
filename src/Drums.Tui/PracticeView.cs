@@ -84,8 +84,15 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             }
         }
 
-        return $"{head}отсчёт: {plan.CountInBars}{(plan.IsLoop ? $"  повтор {plan.FromBar}-{plan.ToBar}{(plan.Grows ? ", темп растёт" : "")}" : "")}";
+        return $"{head}отсчёт: {plan.CountInBars}{ClickNote(plan)}{(plan.IsLoop ? $"  повтор {plan.FromBar}-{plan.ToBar}{(plan.Grows ? ", темп растёт" : "")}" : "")}";
     }
+
+    private static string ClickNote(PracticePlan plan) => plan.Click switch
+    {
+        ClickPlan.Alternates => $"  клик: {plan.AudibleBars} через {plan.SilentBars}",
+        ClickPlan.CountInOnly => "  клик: отсчёт",
+        _ => "",
+    };
 
     private static void DrawSettings(CellCanvas canvas, PracticePlan plan, PlanField selected)
     {
@@ -119,6 +126,11 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             canvas.Write(0, y++, Limbs(gap), gap.Together >= 0.85 * gap.Total ? Tone.Good : Tone.Warning);
         }
 
+        if (!plan.Waits && report.Evenness is { } even)
+        {
+            canvas.Write(0, y++, Evenly(even), even.MeanError.TotalMilliseconds <= 20 ? Tone.Good : Tone.Warning);
+        }
+
         y++;
         var maxRows = Math.Min(9, canvas.Height - 4 - y);
         canvas.Write(0, y, report.Bars.Count > maxRows ? "Самые слабые такты" : "Такты", Tone.Dim);
@@ -148,7 +160,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             canvas.Write(0, canvas.Height - 2, $"Слабее всего такт {worst + 1}. Enter - повторить его отдельно", Tone.Warning);
         }
 
-        canvas.Write(0, canvas.Height - 1, plan.Waits ? "пробел - ещё раз, Esc - к нотам" : "пробел - ещё раз, +- темп, ↑↓ уровень, ←→ выбрать такты, Esc - к нотам", Tone.Dim);
+        canvas.Write(0, canvas.Height - 1, plan.Waits ? "пробел - ещё раз, Esc - к нотам" : "пробел - ещё раз, ←→ темп, ↑↓ уровень, Shift+←→ выбрать такт, Esc - к нотам", Tone.Dim);
     }
 
     private static void DrawPlace(CellCanvas canvas, int x, int y, string name, PlaceReport place, bool isWorst)
@@ -177,6 +189,14 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         return $"{foot} и {DrumNames.Short(gap.Hand).ToLowerInvariant()}: вместе {gap.Together} из {gap.Total}, {habit}";
     }
 
+    private static string Evenly(Evenness even) =>
+        $"Ровность: промежутки гуляют на {even.MeanError.TotalMilliseconds:F0} мс" + even.DriftPerBar.TotalMilliseconds switch
+        {
+            <= -10 and var faster => $", ускоряетесь на {-faster:F0} мс за такт",
+            >= 10 and var slower => $", замедляетесь на {slower:F0} мс за такт",
+            _ => ", темп держите",
+        };
+
     private static string Mistakes(MistakeCounts counts)
     {
         var kinds = ((string Name, int Count)[])
@@ -203,7 +223,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         PlanField.MaxTempo => ("    не выше", $"{plan.MaxTempo}"),
         PlanField.Percent => ("    удачный проход - от", $"{plan.Growth.Percent}%"),
         PlanField.InRow => ("    менять после, проходов подряд", $"{plan.Growth.InRow}"),
-        PlanField.Mutes => ("Такты без клика", YesNo(plan.Mutes)),
+        PlanField.Click => ("Клик", plan.Click switch { ClickPlan.Alternates => "с перерывами", ClickPlan.CountInOnly => "только на отсчёте", _ => "всё время" }),
         PlanField.Audible => ("  тактов с кликом", $"{plan.AudibleBars}"),
         PlanField.Silent => ("  тактов без клика", $"{plan.SilentBars}"),
         PlanField.Wait => ("Ждать верного удара, без ритма", YesNo(plan.Waits)),
@@ -229,6 +249,8 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private (string Text, Tone Tone) Stage(PracticeState state) => state.Run?.Stage switch
     {
+        _ when !state.IsActive && state.Plan.IsLoop && !state.ShowsOutcome =>
+            (state.Plan.FromBar == state.Plan.ToBar ? $"будет только такт {state.Plan.FromBar}" : $"будут такты {state.Plan.FromBar}-{state.Plan.ToBar}", Tone.Warning),
         null => ("готов", Tone.Dim),
         CountingIn => ($"отсчёт: {BeatsLeft(state.Run!)}", Tone.Warning),
         PlayingLesson when !state.Run!.Awaited.IsEmpty => ($"жду: {string.Join(", ", state.Run.Awaited.Select(Name))}", Tone.Good),
@@ -359,9 +381,9 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         Paused when state.Plan.Waits => "пробел - продолжить, Tab - подписи, Esc - закончить",
         CountingIn or PlayingLesson => "пробел - пауза, ←→ темп, Tab - подписи, Esc - закончить",
         Paused => "пробел - продолжить, ←→ темп, Tab - подписи, Esc - закончить",
-        Finished or null when state.Plan.IsLoop => "пробел - повторять, ←→ такты, Shift+←→ их число, Esc - снять выделение",
-        Finished or null when state.Plan.Waits => "пробел - играть, ←→ выбрать такты, Enter - ещё, Esc - выйти",
-        Finished or null => "пробел - играть, ←→ такты, +- темп, ↑↓ уровень, Enter - ещё, Esc - выйти",
+        Finished or null when state.Plan.IsLoop => "пробел - повторять, ←→ темп, Shift+←→ такт, [ ] сколько, Esc - весь урок",
+        Finished or null when state.Plan.Waits => "пробел - играть, Shift+←→ выбрать такт, Enter - ещё, Esc - выйти",
+        Finished or null => "пробел играть, ←→ темп, Shift+←→ такт, ↑↓ уровень, Enter ещё, Esc - выйти",
     };
 
     private static string Level(HitLevel level) => level switch
