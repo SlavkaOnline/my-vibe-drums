@@ -11,4 +11,6 @@ dotnet run --project src/Drums.Tui -- monitor   # входящие событи�
 dotnet run --project src/Drums.Tui              # меню: уроки, метроном, настройка установки, калибровка, фильтр, монитор
 ```
 
+Урок: пробел - начать и пауза, стрелки - темп и уровень, 1-4 - тактов отсчёта, Tab - подписи барабанов, Esc - закончить. Нужно окно не меньше 80x24.
+
 Свои уроки кладите в `~/DrumTrainer/lessons/`, формат описан в [docs/lesson-format.md](docs/lesson-format.md).

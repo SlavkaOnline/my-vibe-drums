@@ -215,6 +215,61 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Урок_играется_по_нотам_от_отсчёта_до_итога()
+    {
+        using var kit = new VirtualDrumKit();
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(lessons, "a.drum"),
+            "title: Мой бит\ntempo: 200\ntime: 2/4\ngrid: 8\n[1]\nSD | x-x- |",
+            TestContext.Current.CancellationToken);
+
+        // Клик идёт нотой в виртуальный модуль, чтобы тест не шумел.
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Kit = DrumKit.Empty.Assign(new Pad(Drum.Snare), [38]).Assign(new Pad(Drum.Crash), [49]),
+            Click = new ModuleNote(10, 76, 110),
+            Metronome = MetronomeSettings.Default with { Source = ClickSource.Module },
+        });
+        var running = Run("play", "a");
+
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.LeftArrow);
+        await Shows("темп 199");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("отсчёт: 1");
+        await Shows("такт 1 из 1");
+        kit.Strike(49);
+        var struck = System.Diagnostics.Stopwatch.StartNew();
+        await Shows("Лишний удар: Крэш");
+        TestContext.Current.TestOutputHelper?.WriteLine($"Отметка на экране через {struck.ElapsedMilliseconds} мс");
+        await Shows("Нот 0 из 2");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Урок_без_настройки_установки_объясняет_что_делать()
+    {
+        var running = Run("play", "01-single-strokes");
+
+        await Shows("Не настроены: Малый, Бочка");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("Сначала пройдите настройку установки");
+        _keyboard.Press(ConsoleKey.Tab);
+        _keyboard.Press(ConsoleKey.UpArrow);
+        await Shows("уровень: средний");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        var saved = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.False(saved.ShowLegend);
+        Assert.Equal(HitLevel.Medium, saved.Level);
+    }
+
+    [Fact]
     public async Task Метроном_играет_через_модуль_после_подтверждения_и_запоминает_выбор()
     {
         using var kit = new VirtualDrumKit();
@@ -307,6 +362,7 @@ public sealed class TerminalAppTests : IDisposable
             Out = new AnsiConsoleOutput(_screen),
         });
         console.Profile.Width = 200;
+        console.Profile.Height = 30;
         var clock = new StopwatchClock();
         var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), clock);
         return app.RunAsync(CliCommand.Parse(args));

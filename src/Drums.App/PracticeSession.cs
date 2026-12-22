@@ -24,8 +24,9 @@ public sealed record Finished(bool Complete);
 
 public union PracticeStage(CountingIn, PlayingLesson, Paused, Finished);
 
-/// <param name="Tick">Место ползунка от начала урока. На отсчёте стоит перед тактом, с которого начнётся игра.</param>
-public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage Stage, double Tick, Score Score);
+/// <param name="Tick">Музыкальное место от начала урока. На отсчёте меньше <paramref name="StartTick"/>.</param>
+/// <param name="StartTick">Начало такта, с которого идёт или пойдёт игра.</param>
+public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage Stage, double Tick, int StartTick, Score Score);
 
 /// <summary>Ведёт прохождение урока. Интерфейс даёт команды и берёт <see cref="Snapshot"/>, когда ему удобно.</summary>
 public sealed class PracticeSession
@@ -66,7 +67,7 @@ public sealed class PracticeSession
         {
             lock (_gate)
             {
-                return new PracticeSnapshot(_lesson, _options.Tempo, _stage, IsRunning ? TickNow : _tick, _score);
+                return new PracticeSnapshot(_lesson, _options.Tempo, _stage, IsRunning ? TickNow : _tick, FirstTick, _score);
             }
         }
     }
