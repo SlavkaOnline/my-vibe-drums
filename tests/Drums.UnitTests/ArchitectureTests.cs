@@ -5,10 +5,10 @@ namespace Drums.UnitTests;
 public sealed class ArchitectureTests
 {
     [Fact]
-    public void Core_не_зависит_ни_от_чего() => Assert.Empty(ForeignReferences(typeof(Core.DrumSignal).Assembly));
+    public void Core_depends_on_nothing() => Assert.Empty(ForeignReferences(typeof(Core.DrumSignal).Assembly));
 
     [Fact]
-    public void App_зависит_только_от_Core() =>
+    public void App_depends_only_on_Core() =>
         Assert.Equal(["Drums.Core"], ForeignReferences(typeof(App.IClock).Assembly));
 
     private static IEnumerable<string> ForeignReferences(Assembly assembly) =>

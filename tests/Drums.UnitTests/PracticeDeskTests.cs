@@ -7,6 +7,7 @@ namespace Drums.UnitTests;
 public sealed class PracticeDeskTests
 {
     private readonly ManualClock _clock = new();
+    private readonly MemoryHistory _history = new();
     private readonly StubDrumInputs _inputs;
     private readonly StubClickOutputs _outputs;
     private readonly AppSettings _settings = AppSettings.Default with
@@ -22,7 +23,7 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Пробел_начинает_ставит_на_паузу_и_продолжает()
+    public void Space_starts_pauses_and_resumes()
     {
         using var desk = Open(_settings);
         Assert.Null(desk.State.Run);
@@ -39,7 +40,7 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Темп_и_уровень_меняются_только_между_прохождениями()
+    public void Tempo_and_level_change_only_between_runs()
     {
         using var desk = Open(_settings);
         desk.Press(PracticeKey.Left);
@@ -54,7 +55,7 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Длина_отсчёта_выбирается_на_экране_урока_и_запоминается()
+    public void Count_in_is_chosen_on_the_lesson_screen_and_remembered()
     {
         using var desk = Open(_settings);
         desk.CountIn(2);
@@ -67,7 +68,7 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Повтор_и_авторост_выбираются_в_списке_настроек()
+    public void Loop_and_tempo_growth_are_chosen_in_the_settings_list()
     {
         using var desk = Open(_settings);
         desk.Press(PracticeKey.Setup);
@@ -89,7 +90,71 @@ public sealed class PracticeDeskTests
     private static void Press(PracticeDesk desk, params PracticeKey[] keys) => Array.ForEach(keys, desk.Press);
 
     [Fact]
-    public void Выдернутый_кабель_можно_вернуть_и_продолжить()
+    public void Practice_is_saved_and_the_result_is_compared_with_the_previous_one()
+    {
+        using var desk = Open(_settings);
+        PlayFirstBeat(desk);
+        Assert.Null(desk.State.Outcome!.Previous);
+        PlayFirstBeat(desk);
+
+        Assert.Equal(2, _history.Records.Count);
+        Assert.All(_history.Records, record => Assert.False(record.IsComplete));
+        Assert.Equal(PastPractice.Of(_history.Records[0]), desk.State.Outcome!.Previous);
+        Assert.True(desk.State.ShowsOutcome);
+
+        desk.Press(PracticeKey.Stop);
+        Assert.False(desk.State.ShowsOutcome);
+    }
+
+    [Fact]
+    public void Stopping_during_count_in_saves_nothing()
+    {
+        using (var desk = Open(_settings))
+        {
+            desk.Press(PracticeKey.Toggle);
+            desk.Press(PracticeKey.Stop);
+        }
+
+        Assert.Empty(_history.Records);
+    }
+
+    [Fact]
+    public void Unavailable_history_does_not_hide_the_result()
+    {
+        _history.Broken = "диск полон";
+        using var desk = Open(_settings);
+        PlayFirstBeat(desk);
+
+        Assert.Contains("диск полон", desk.State.Outcome!.HistoryProblem);
+        Assert.Equal(1, desk.State.Outcome.Report.Summary.Hits);
+    }
+
+    [Fact]
+    public void Weak_bar_is_looped_alone_with_one_key()
+    {
+        using var desk = Open(_settings, "[1-2]\nSD | x--- x--- x--- x--- |");
+        desk.Press(PracticeKey.Toggle);
+        _clock.Advance(TimeSpan.FromSeconds(20));
+        Assert.True(SpinWait.SpinUntil(() => desk.State.Outcome is not null, TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, desk.State.Outcome!.Report.WorstBar);
+
+        desk.Press(PracticeKey.Setup);
+
+        Assert.True(desk.State is { IsActive: true, Outcome: null, Plan: { IsLoop: true, FromBar: 1, ToBar: 1 } });
+    }
+
+    private void PlayFirstBeat(PracticeDesk desk)
+    {
+        desk.Press(PracticeKey.Toggle);
+        _clock.Advance(desk.State.Run!.Score.Notes[0].At - _clock.Now);
+        _inputs.Connected[^1].Strike(38);
+        Assert.True(SpinWait.SpinUntil(() => desk.State.Run!.Score.Notes.Exists(note => note.Result is NoteHit), TimeSpan.FromSeconds(5)));
+        desk.Press(PracticeKey.Stop);
+        Assert.True(SpinWait.SpinUntil(() => desk.State.Outcome is not null, TimeSpan.FromSeconds(5)));
+    }
+
+    [Fact]
+    public void Unplugged_cable_can_be_reconnected_to_continue()
     {
         using var desk = Open(_settings);
         desk.Press(PracticeKey.Toggle);
@@ -108,7 +173,7 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Закрытие_экрана_закрывает_звук()
+    public void Closing_the_screen_closes_the_sound()
     {
         var desk = Open(_settings);
         desk.Press(PracticeKey.Toggle);
@@ -118,14 +183,14 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Называет_барабаны_которых_нет_в_настройке()
+    public void Names_drums_missing_from_the_setup()
     {
         using var desk = Open(_settings);
 
         Assert.Equal([Drum.Kick], desk.State.NotSetUp);
     }
 
-    private PracticeDesk Open(AppSettings settings) => new(
-        _clock, _inputs, _outputs, new StubModule("NUX DM-310 MIDI-OUT"), settings,
-        Assert.IsType<ParsedLesson>(LessonFormat.Parse("title: Т\ntempo: 60\ntime: 4/4\n[1]\nSD | x--- x--- x--- x--- |\nBD | x--- ---- ---- ---- |", "t").Value).Lesson);
+    private PracticeDesk Open(AppSettings settings, string bars = "[1]\nSD | x--- x--- x--- x--- |\nBD | x--- ---- ---- ---- |") => new(
+        _clock, _inputs, _outputs, new StubModule("NUX DM-310 MIDI-OUT"), _history, TimeProvider.System, settings,
+        Assert.IsType<ParsedLesson>(LessonFormat.Parse($"title: Т\ntempo: 60\ntime: 4/4\n{bars}", "t").Value).Lesson);
 }

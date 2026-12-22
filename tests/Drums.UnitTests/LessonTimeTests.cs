@@ -11,7 +11,7 @@ public sealed class LessonTimeTests
     [InlineData("4/4", "16t", "-x---- ------ ------ ------", 83.3333)]
     [InlineData("6/8", "8", "--- x--", 750)]
     [InlineData("3/4", "8", "---- -x", 1250)]
-    public void Доля_звучит_в_своё_время_при_120(string time, string grid, string cells, double milliseconds)
+    public void Beat_sounds_on_time_at_120(string time, string grid, string cells, double milliseconds)
     {
         var lesson = Parse($"title: Т\ntempo: 120\ntime: {time}\ngrid: {grid}\n[1]\nSD | {cells} |");
 
@@ -19,7 +19,7 @@ public sealed class LessonTimeTests
     }
 
     [Fact]
-    public void После_смены_сетки_такты_не_сдвигаются()
+    public void Bars_do_not_shift_after_a_grid_change()
     {
         var lesson = Parse("""
             title: Т

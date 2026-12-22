@@ -10,27 +10,27 @@ public sealed class HitFilterTests
         .Assign(new(Drum.Snare, Zone.Rim), [40]);
 
     [Fact]
-    public void Повтор_той_же_зоны_отсеивается_до_конца_интервала() =>
+    public void Repeat_in_the_same_zone_is_dropped_until_the_interval_ends() =>
         Assert.Equal([0, 30], Passed(new(0, 30), (0, 38, 100), (29, 38, 100), (30, 38, 100)));
 
     [Fact]
-    public void Другая_нота_той_же_зоны_тоже_повтор() =>
+    public void Another_note_of_the_same_zone_is_a_repeat_too() =>
         Assert.Equal([0], Passed(new(0, 30), (0, 38, 100), (10, 39, 100)));
 
     [Fact]
-    public void Другая_зона_не_повтор() =>
+    public void Another_zone_is_not_a_repeat() =>
         Assert.Equal([0, 10], Passed(new(0, 30), (0, 38, 100), (10, 40, 100)));
 
     [Fact]
-    public void Слабый_удар_отсеивается_и_не_заслоняет_следующий() =>
+    public void Weak_hit_is_dropped_and_does_not_mask_the_next() =>
         Assert.Equal([5], Passed(new(20, 30), (0, 38, 19), (5, 38, 20)));
 
     [Fact]
-    public void Нулевые_пороги_выключают_фильтр() =>
+    public void Zero_thresholds_disable_the_filter() =>
         Assert.Equal([0, 1, 1], Passed(new(0, 0), (0, 38, 1), (1, 38, 1), (1, 38, 1)));
 
     [Fact]
-    public void Проверка_раскладки_считает_отсеянное()
+    public void Setup_check_counts_dropped_hits()
     {
         var setup = KitSetup.Start(Kit, new FilterSettings(0, 30))
             .Apply(Hit(0, 38, 100))

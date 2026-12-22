@@ -20,7 +20,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Урок_идёт_после_отсчёта_и_завершается_сам()
+    public void Lesson_runs_after_count_in_and_finishes_by_itself()
     {
         var session = Start();
         Assert.IsType<CountingIn>(session.Snapshot.Stage.Value);
@@ -37,7 +37,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void На_отсчёте_считается_только_ранняя_первая_нота()
+    public void Only_an_early_first_note_counts_during_count_in()
     {
         var session = Start();
         Until(session, NoteAt(session, 0) - Ms(900));
@@ -51,7 +51,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Поправка_задержки_вычитается_из_времени_удара()
+    public void Latency_is_subtracted_from_hit_time()
     {
         var session = Start(latencyMs: 60);
         Until(session, NoteAt(session, 0) + Ms(60));
@@ -62,7 +62,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void После_паузы_прерванный_такт_играется_заново_а_прошлый_остаётся()
+    public void Resume_replays_the_interrupted_bar_and_keeps_the_previous_one()
     {
         var session = Start();
         PlayAll(session, from: 0, count: 5);
@@ -87,7 +87,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Остановка_не_считает_не_наступившие_ноты_пропущенными()
+    public void Stopping_does_not_count_future_notes_as_missed()
     {
         var session = Start();
         PlayAll(session, from: 0, count: 2);
@@ -101,7 +101,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Отключение_установки_ставит_на_паузу_а_новое_соединение_продолжает()
+    public void Unplugging_pauses_and_a_new_connection_resumes()
     {
         var session = Start();
         PlayAll(session, from: 0, count: 1);
@@ -118,7 +118,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Пропавший_клик_ставит_на_паузу()
+    public void Lost_click_pauses()
     {
         var session = Start();
         _clicks.Problem = "выход пропал";
@@ -128,7 +128,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Клик_вернувшийся_от_модуля_не_лишний_удар()
+    public void Click_echoed_by_the_module_is_not_an_extra_hit()
     {
         var session = Start(new ModuleClick("модуль", new ModuleNote(10, Crash, 110)));
         Until(session, NoteAt(session, 1) + Ms(5));
@@ -142,7 +142,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Калибровка_находит_задержку_под_клик()
+    public void Calibration_finds_latency_against_the_click()
     {
         var settings = AppSettings.Default with { Device = "Установка" };
         using var desk = new CalibrationDesk(_clock, _input, new StubClickOutputs(_clock, "Установка"), new StubModule(), settings);
@@ -162,7 +162,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Повтор_идёт_без_остановки_и_каждый_проход_оценён_отдельно()
+    public void Loop_runs_without_a_stop_and_scores_each_pass()
     {
         var session = Loop(passes: 3);
         var start = NoteAt(session, 4);
@@ -177,7 +177,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Ранний_удар_на_стыке_относится_к_новому_проходу()
+    public void Early_hit_at_the_seam_belongs_to_the_new_pass()
     {
         var session = Loop(passes: 2);
         var start = NoteAt(session, 4);
@@ -191,7 +191,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Темп_растёт_с_начала_прохода_до_верхней_границы()
+    public void Tempo_grows_from_the_start_of_a_pass_up_to_the_limit()
     {
         var session = Loop(passes: 5, new TempoRamp(new(Step: 30, Percent: 80, InRow: 1), 60, 100));
         var start = NoteAt(session, 4);
@@ -212,7 +212,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Темп_падает_после_двух_неудач_подряд_но_не_ниже_границы()
+    public void Tempo_drops_after_two_failures_in_a_row_but_not_below_the_limit()
     {
         var session = Loop(passes: 6, new TempoRamp(new(Step: 20, Percent: 80, InRow: 2), 45, 100));
         Until(session, _clock.Now + TimeSpan.FromSeconds(40));
@@ -221,7 +221,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Пауза_в_повторе_сохраняет_прошлые_проходы_и_начинает_такт_заново()
+    public void Pause_in_a_loop_keeps_past_passes_and_restarts_the_bar()
     {
         var session = Loop(passes: 3);
         var start = NoteAt(session, 4);
@@ -243,7 +243,7 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
-    public void Остановка_повтора_сохраняет_начатый_проход_как_неполный()
+    public void Stopping_a_loop_keeps_the_started_pass_as_incomplete()
     {
         var session = Loop(passes: 0);
         var start = NoteAt(session, 4);

@@ -10,7 +10,7 @@ public sealed class ClickOutputTests
     private readonly StopwatchClock _clock = new();
 
     [Fact]
-    public async Task Клик_через_модуль_ровный_и_не_считается_ударом()
+    public async Task Module_click_is_steady_and_not_taken_for_a_hit()
     {
         using var kit = new VirtualDrumKit();
         using var input = Assert.IsType<Connected>(new MidiDrumInputs(_clock).Connect(
@@ -46,7 +46,7 @@ public sealed class ClickOutputTests
     }
 
     [Fact]
-    public void Беззвучный_клик_открывает_настоящий_звуковой_выход()
+    public void Silent_click_opens_a_real_audio_output()
     {
         var outputs = new ClickOutputs(_clock);
         var name = outputs.AudioOutputs().FirstOrDefault(output => output.IsDefault)?.Name;
@@ -59,7 +59,7 @@ public sealed class ClickOutputTests
     }
 
     [Fact]
-    public void Отсутствующий_выход_объясняется()
+    public void Missing_output_is_explained()
     {
         var opening = new ClickOutputs(_clock).Open(new AudioClick("нет такого"));
 
@@ -68,7 +68,7 @@ public sealed class ClickOutputTests
 
     /// <summary>Десять минут звука считаются без звуковой карты: её часы спешат, а буферы приходят неровно.</summary>
     [Fact]
-    public void За_десять_минут_звук_клика_не_уходит_от_расчётного()
+    public void Click_audio_does_not_drift_over_ten_minutes()
     {
         const int rate = 48000;
         const int frames = 240;

@@ -36,6 +36,12 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             return canvas;
         }
 
+        if (state is { ShowsOutcome: true, Outcome: { } outcome, Run: { } done })
+        {
+            DrawOutcome(canvas, outcome, plan, done);
+            return canvas;
+        }
+
         var (first, end) = plan.IsLoop ? (plan.FromBar - 1, plan.ToBar) : (0, lesson.Bars.Count);
         var cursor = state.Run is { } run ? Math.Max(run.Tick, run.StartTick) : 0;
         _score.Draw(canvas, HeaderRows, height - HeaderRows - FooterRows, state.ShowLegend, state.Run?.Score, cursor, first, end, plan.IsLoop);
@@ -75,6 +81,74 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             var (title, value) = Setting(plan, field);
             canvas.Write(0, HeaderRows + 2 + index, $"{(field == selected ? '>' : ' ')} {title,-36}{value}", field == selected ? Tone.Warning : Tone.Normal);
         }
+    }
+
+    private static void DrawOutcome(CellCanvas canvas, PracticeOutcome outcome, PracticePlan plan, PracticeSnapshot run)
+    {
+        const int maxRows = 9;
+        const int drumsColumn = 38;
+        var report = outcome.Report;
+        var y = HeaderRows + 1;
+        foreach (var line in Wrap(plan.IsLoop ? LoopSummary(run.Passes) : Summary(report.Summary), canvas.Width))
+        {
+            canvas.Write(0, y++, line, Tone.Strong);
+        }
+
+        foreach (var line in Wrap(Mistakes(report.Mistakes), canvas.Width))
+        {
+            canvas.Write(0, y++, line);
+        }
+
+        y++;
+        canvas.Write(0, y, report.Bars.Count > maxRows ? "Самые слабые такты" : "Такты", Tone.Dim);
+        canvas.Write(drumsColumn, y, "Барабаны", Tone.Dim);
+        var bars = report.Bars.OrderBy(bar => bar.Value.Percent).Take(maxRows).OrderBy(bar => bar.Key);
+        foreach (var (row, (bar, place)) in bars.Index())
+        {
+            DrawPlace(canvas, 0, y + 1 + row, $"{bar + 1}", place, bar == report.WorstBar);
+        }
+
+        foreach (var (row, (drum, place)) in report.Drums.Index())
+        {
+            DrawPlace(canvas, drumsColumn, y + 1 + row, DrumNames.Short(drum), place, isWorst: false);
+        }
+
+        if (outcome.HistoryProblem is { } problem)
+        {
+            canvas.Write(0, canvas.Height - 3, $"Не сохранено: {problem}", Tone.Bad);
+        }
+        else if (outcome.Previous is { } previous)
+        {
+            canvas.Write(0, canvas.Height - 3, $"Прошлый раз, {HistoryView.Date(previous.At)}: {HistoryView.Result(previous)}", Tone.Dim);
+        }
+
+        if (report.WorstBar is { } worst)
+        {
+            canvas.Write(0, canvas.Height - 2, $"Слабее всего такт {worst + 1}. Enter - повторить его отдельно", Tone.Warning);
+        }
+
+        canvas.Write(0, canvas.Height - 1, "пробел - ещё раз, ←→ темп, ↑↓ уровень, Esc - к нотам", Tone.Dim);
+    }
+
+    private static void DrawPlace(CellCanvas canvas, int x, int y, string name, PlaceReport place, bool isWorst)
+    {
+        const int barLength = 10;
+        var filled = (int)Math.Round(place.Percent / 100 * barLength);
+        var tone = place.Percent >= 85 ? Tone.Good : place.Percent >= 60 ? Tone.Warning : Tone.Bad;
+        canvas.Write(x, y, $"{(isWorst ? '>' : ' ')} {name,-8}", isWorst ? Tone.Warning : Tone.Normal);
+        canvas.Write(x + 10, y, $"{new string('#', filled)}{new string('.', barLength - filled)} {place.Percent,3:F0}%", tone);
+        canvas.Write(x + 26, y, place.Mistakes == 0 ? "" : $"ошибок {place.Mistakes}", Tone.Dim);
+    }
+
+    private static string Mistakes(MistakeCounts counts)
+    {
+        var kinds = ((string Name, int Count)[])
+        [
+            ("пропусков", counts.Missed), ("не тот барабан", counts.WrongDrum), ("не та зона", counts.WrongZone),
+            ("не то открытие хай-хэта", counts.WrongOpening), ("лишних ударов", counts.Extras),
+        ];
+        var found = kinds.Where(kind => kind.Count > 0).Select(kind => $"{kind.Name} {kind.Count}").ToList();
+        return found.Count == 0 ? "Без ошибок" : $"Ошибки: {string.Join(", ", found)}";
     }
 
     private static (string Title, string Value) Setting(PracticePlan plan, PlanField field) => field switch

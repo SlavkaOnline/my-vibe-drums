@@ -8,7 +8,7 @@ public sealed partial class LessonFormatTests
     private const string Header = "title: Т\ntempo: 80\ntime: 4/4\n";
 
     [Fact]
-    public void Повтор_одним_блоком_даёт_отдельные_такты()
+    public void Repeated_block_gives_separate_bars()
     {
         var lesson = Parse(Header + """
             [1-3]
@@ -21,7 +21,7 @@ public sealed partial class LessonFormatTests
     }
 
     [Fact]
-    public void Обозначения_ударов_и_зон()
+    public void Hit_and_zone_symbols()
     {
         var bar = Parse(Header + """
             grid: 8
@@ -48,7 +48,7 @@ public sealed partial class LessonFormatTests
     }
 
     [Fact]
-    public void Строгие_зоны_делают_обязательной_каждую_зону()
+    public void Strict_zones_make_every_zone_required()
     {
         const string bars = "[1]\nSD | x--- ---- ---- ---- |";
 
@@ -73,7 +73,7 @@ public sealed partial class LessonFormatTests
     [InlineData("title: Т\ntempo: 80\ntime: 5/8\ngrid: 8t\n[1]", 5, "не делится")]
     [InlineData("tempo: 80\ntime: 4/4\n[1]", 1, "title")]
     [InlineData("title: Т\ntempo: 80\ntime: 4/4", 3, "нет ни одного такта")]
-    public void Ошибка_указывает_строку_и_причину(string text, int line, string reason)
+    public void Error_points_to_line_and_reason(string text, int line, string reason)
     {
         var error = Assert.Single(Assert.IsType<InvalidLesson>(LessonFormat.Parse(text, "t").Value).Errors);
 
@@ -82,7 +82,7 @@ public sealed partial class LessonFormatTests
     }
 
     [Fact]
-    public void Все_ошибки_файла_видны_сразу()
+    public void All_file_errors_are_shown_at_once()
     {
         var result = LessonFormat.Parse("title: Т\ntempo: быстро\ntime: 4/4\n[1]\nSD | x |\nQQ | x |", "t");
 
@@ -90,7 +90,7 @@ public sealed partial class LessonFormatTests
     }
 
     [Fact]
-    public void Записанный_урок_читается_таким_же()
+    public void Written_lesson_reads_back_the_same()
     {
         var lesson = Parse("""
             title: Всё сразу
@@ -121,7 +121,7 @@ public sealed partial class LessonFormatTests
     }
 
     [Fact]
-    public void Примеры_из_документации_читаются()
+    public void Documentation_examples_are_valid()
     {
         var examples = DrumBlock().Matches(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "lesson-format.md")));
 

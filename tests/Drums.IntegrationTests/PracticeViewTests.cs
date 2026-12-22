@@ -11,7 +11,7 @@ public sealed class PracticeViewTests
     private const string Beat = "[1-3]\nHH | xxxx xxxo |\nSD | --x- --X- |\nBD | x--- x--- |";
 
     [Fact]
-    public void Кадр_с_нотами_ползунком_и_результатами()
+    public void Frame_with_notes_cursor_and_results()
     {
         var frame = Render(Beat, tick: 14, score => score
             .Strike(Hit(0, Drum.HiHat))
@@ -53,7 +53,7 @@ public sealed class PracticeViewTests
     [InlineData(60, '›', Tone.Warning)]
     [InlineData(-60, '‹', Tone.Warning)]
     [InlineData(500, '✗', Tone.Bad)]
-    public void Результат_виден_и_знаком_и_цветом(int delta, char sign, Tone tone)
+    public void Result_is_shown_by_both_sign_and_color(int delta, char sign, Tone tone)
     {
         var canvas = Canvas("[1]\nSD | x--- ---- |", 80, 23, 0, score => score.Strike(Hit(delta, Drum.Snare)).Settle(TimeSpan.FromSeconds(3)));
 
@@ -63,7 +63,7 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
-    public void Текущий_такт_слева_а_следующий_уже_виден()
+    public void Current_bar_is_on_the_left_and_the_next_is_visible()
     {
         var frame = Render(Beat, tick: 40);
 
@@ -74,7 +74,7 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
-    public void В_высоком_окне_станы_сменяются_по_очереди()
+    public void Tall_window_alternates_two_systems()
     {
         const string bars = "[1-6]\nSD | xxxx xxxx |";
         static (string Top, string Bottom) Numbers(CellCanvas canvas) =>
@@ -92,7 +92,7 @@ public sealed class PracticeViewTests
     [Theory]
     [InlineData(80, 23)]
     [InlineData(90, 45)]
-    public void При_повторе_видны_только_повторяемые_такты_а_за_последним_снова_первый(int width, int height)
+    public void Loop_shows_only_looped_bars_and_the_first_again_after_the_last(int width, int height)
     {
         var lesson = Parse("[1-6]\nSD | xxxx xxxx |");
         var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = true, FromBar = 2, ToBar = 4 };
@@ -106,7 +106,7 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
-    public void Итог_повтора_говорит_о_переходе_к_началу()
+    public void Loop_summary_reports_the_seam()
     {
         var lesson = Parse("[1]\nSD | x--- ---- |\nFT | ---- ---x |");
         PassResult Pass(int number, double firstMs) => new(number, 60 + (5 * number), true, number > 0, Score
@@ -123,7 +123,7 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
-    public void Без_подписей_остаются_только_ноты()
+    public void Without_legend_only_notes_remain()
     {
         var frame = Canvas(Beat, 80, 23, 0, legend: false).ToString();
 
@@ -134,7 +134,7 @@ public sealed class PracticeViewTests
     [Theory]
     [InlineData(50, 23)]
     [InlineData(80, 20)]
-    public void Маленькое_окно_называет_нужный_размер(int width, int height)
+    public void Small_window_names_the_required_size(int width, int height)
     {
         var frame = Canvas(Beat, width, height, 0).ToString();
 
@@ -143,7 +143,7 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
-    public void Без_Unicode_кадр_рисуется_простыми_символами()
+    public void Without_Unicode_the_frame_uses_plain_symbols()
     {
         var lesson = Parse(Beat);
         var frame = new PracticeView(lesson, ScoreGlyphs.Ascii).Render(State(lesson, null, true), 80, 22 + 1).ToString();

@@ -6,6 +6,9 @@ public sealed record ShowLessons;
 
 public sealed record PlayLesson(string Id);
 
+/// <param name="LessonId">Без него - все уроки.</param>
+public sealed record ShowHistory(string? LessonId);
+
 public sealed record ShowDevices;
 
 public sealed record WatchMidi(string? Device);
@@ -20,7 +23,7 @@ public sealed record PlayNote(int Note, string? Device);
 
 public sealed record ShowHelp(string? Problem);
 
-public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, CalibrateLatency, PlayNote, ShowHelp)
+public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowHistory, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, CalibrateLatency, PlayNote, ShowHelp)
 {
     public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
     {
@@ -30,6 +33,8 @@ public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowDevices, WatchMid
         ["metronome"] => new OpenMetronome(),
         ["latency"] => new CalibrateLatency(),
         ["play", var id] => new PlayLesson(id),
+        ["history"] => new ShowHistory(null),
+        ["history", var id] => new ShowHistory(id),
         ["devices"] => new ShowDevices(),
         ["monitor"] => new WatchMidi(null),
         ["monitor", var device] => new WatchMidi(device),

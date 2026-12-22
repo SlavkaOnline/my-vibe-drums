@@ -1,7 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Drums.App/Drums.App.csproj" />
+    <PackageReference Include="Dapper" />
     <PackageReference Include="Melanchall.DryWetMidi" />
+    <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="SoundFlow" />
   </ItemGroup>
   <ItemGroup>
