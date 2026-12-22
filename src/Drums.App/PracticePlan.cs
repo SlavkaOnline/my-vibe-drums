@@ -45,7 +45,10 @@ public sealed record WaitForNotes(int FirstBar, int EndBar, int Passes);
 
 public union PracticeMode(WholeLesson, LoopedBars, WaitForNotes);
 
-public enum PlanField { Tempo, Level, CountIn, Loop, FromBar, ToBar, Passes, Grows, Step, MinTempo, MaxTempo, Percent, InRow, Mutes, Audible, Silent, Wait }
+/// <summary>Always - клик всё время, Alternates - с перерывами, CountInOnly - только на отсчёте.</summary>
+public enum ClickPlan { Always, Alternates, CountInOnly }
+
+public enum PlanField { Tempo, Level, CountIn, Loop, FromBar, ToBar, Passes, Grows, Step, MinTempo, MaxTempo, Percent, InRow, Click, Audible, Silent, Wait }
 
 /// <summary>Как играть урок: темп, уровень, отсчёт, повтор и авторост темпа.</summary>
 /// <param name="FromBar">Первый повторяемый такт, с единицы.</param>
@@ -67,19 +70,22 @@ public sealed record PracticePlan(
     TempoGrowth Growth)
 {
     private const int MaxPasses = 50;
-    private const int MaxMuteBars = 8;
 
     /// <summary>Ждать верного удара. Темп, отсчёт и клик тогда не нужны.</summary>
     public bool Waits { get; init; }
 
-    /// <summary>Чередовать такты с кликом и без него.</summary>
-    public bool Mutes { get; init; }
+    public ClickPlan Click { get; init; }
 
     public int AudibleBars { get; init; } = 2;
 
     public int SilentBars { get; init; } = 2;
 
-    public Muting? Muting => Mutes ? new Muting(AudibleBars, SilentBars) : null;
+    public Muting? Muting => Click switch
+    {
+        ClickPlan.Alternates => new Muting(AudibleBars, SilentBars),
+        ClickPlan.CountInOnly => new Muting(0, 1),
+        _ => null,
+    };
 
     public static PracticePlan For(Lesson lesson, AppSettings settings) => new(
         lesson.Bars.Count,
@@ -93,7 +99,12 @@ public sealed record PracticePlan(
         Grows: false,
         lesson.TempoAt(70),
         lesson.TempoAt(130),
-        settings.Growth);
+        settings.Growth)
+    {
+        Click = lesson.Muting switch { null => ClickPlan.Always, { Audible: 0 } => ClickPlan.CountInOnly, _ => ClickPlan.Alternates },
+        AudibleBars = lesson.Muting is { Audible: > 0 and var audible } ? audible : 2,
+        SilentBars = lesson.Muting is { Audible: > 0, Silent: var silent } ? silent : 2,
+    };
 
     public PracticeMode Mode => Waits
         ? (IsLoop ? new WaitForNotes(FromBar - 1, ToBar, Passes) : new WaitForNotes(0, Bars, 1))
@@ -114,8 +125,8 @@ public sealed record PracticePlan(
         PlanField.Tempo, PlanField.Level, PlanField.CountIn, PlanField.Loop,
         .. IsLoop ? (PlanField[])[PlanField.FromBar, PlanField.ToBar, PlanField.Passes, PlanField.Grows] : [],
         .. IsLoop && Grows ? (PlanField[])[PlanField.Step, PlanField.MinTempo, PlanField.MaxTempo, PlanField.Percent, PlanField.InRow] : [],
-        PlanField.Mutes,
-        .. Mutes ? (PlanField[])[PlanField.Audible, PlanField.Silent] : [],
+        PlanField.Click,
+        .. Click is ClickPlan.Alternates ? (PlanField[])[PlanField.Audible, PlanField.Silent] : [],
         PlanField.Wait,
     ];
 
@@ -135,9 +146,9 @@ public sealed record PracticePlan(
         PlanField.MaxTempo => this with { MaxTempo = Math.Clamp(MaxTempo + by, Tempo, Lesson.MaxTempo) },
         PlanField.Percent => this with { Growth = Growth with { Percent = Math.Clamp(Growth.Percent + (5 * by), 50, 100) } },
         PlanField.InRow => this with { Growth = Growth with { InRow = Math.Clamp(Growth.InRow + by, 1, 5) } },
-        PlanField.Mutes => this with { Mutes = !Mutes },
-        PlanField.Audible => this with { AudibleBars = Math.Clamp(AudibleBars + by, 1, MaxMuteBars) },
-        PlanField.Silent => this with { SilentBars = Math.Clamp(SilentBars + by, 1, MaxMuteBars) },
+        PlanField.Click => this with { Click = (ClickPlan)Math.Clamp((int)Click + by, 0, (int)ClickPlan.CountInOnly) },
+        PlanField.Audible => this with { AudibleBars = Math.Clamp(AudibleBars + by, 1, Muting.MaxBars) },
+        PlanField.Silent => this with { SilentBars = Math.Clamp(SilentBars + by, 1, Muting.MaxBars) },
         PlanField.Wait => this with { Waits = !Waits },
         _ => this,
     };

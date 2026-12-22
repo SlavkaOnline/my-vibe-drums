@@ -3,7 +3,7 @@ using Drums.Core;
 
 namespace Drums.App;
 
-public enum PracticeKey { Toggle, Left, Right, Up, Down, Faster, Slower, Widen, Narrow, Setup, Legend, Stop }
+public enum PracticeKey { Toggle, Left, Right, Up, Down, Faster, Slower, Back, Forward, Widen, Narrow, Setup, Legend, Stop }
 
 /// <summary>Итог законченной тренировки.</summary>
 /// <param name="Previous">Прошлый раз с теми же нотами.</param>
@@ -139,12 +139,12 @@ public sealed class PracticeDesk : IDisposable
             case PracticeKey.Faster or PracticeKey.Slower:
                 ChangeTempo(key is PracticeKey.Faster ? 1 : -1);
                 break;
-            case PracticeKey.Left or PracticeKey.Right when isActive:
+            case PracticeKey.Left or PracticeKey.Right:
                 ChangeTempo(key is PracticeKey.Right ? 1 : -1);
                 break;
-            case PracticeKey.Left or PracticeKey.Right when !isActive:
+            case PracticeKey.Back or PracticeKey.Forward when !isActive && _selected is null:
                 _outcomeClosed = true;
-                _plan = _plan.MoveBars(key is PracticeKey.Right ? 1 : -1);
+                _plan = _plan.MoveBars(key is PracticeKey.Forward ? 1 : -1);
                 break;
             case PracticeKey.Widen or PracticeKey.Narrow when !isActive && _selected is null:
                 _outcomeClosed = true;

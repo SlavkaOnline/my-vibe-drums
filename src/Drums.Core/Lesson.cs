@@ -43,6 +43,9 @@ public sealed record Lesson(
     LessonOrigin Origin,
     ImmutableList<Bar> Bars)
 {
+    /// <summary>В каких тактах клик молчит, если урок это задаёт.</summary>
+    public Muting? Muting { get; init; }
+
     public const int MinTempo = 30;
     public const int MaxTempo = 240;
 

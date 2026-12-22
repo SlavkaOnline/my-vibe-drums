@@ -61,20 +61,44 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Arrows_pick_bars_to_repeat()
+    public void Plain_arrows_change_tempo_and_the_whole_lesson_is_played()
+    {
+        using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
+        Press(desk, PracticeKey.Right, PracticeKey.Right, PracticeKey.Left, PracticeKey.Toggle);
+
+        Assert.Equal(61, desk.State.Run!.Tempo);
+        Assert.IsType<WholeLesson>(desk.State.Plan.Mode.Value);
+    }
+
+    [Theory]
+    [InlineData("", ClickPlan.Always, null, null)]
+    [InlineData("mute: 3/1\n", ClickPlan.Alternates, 3, 1)]
+    [InlineData("mute: 0/1\n", ClickPlan.CountInOnly, 0, 1)]
+    public void Lesson_chooses_where_the_click_is_silent(string field, ClickPlan click, int? audible, int? silent)
+    {
+        var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse($"title: Т\ntempo: 60\ntime: 4/4\n{field}[1]\nSD | x--- ---- ---- ---- |", "t").Value).Lesson;
+        var plan = PracticePlan.For(lesson, _settings);
+
+        Assert.Equal(click, plan.Click);
+        Assert.Equal(audible is { } on ? new Muting(on, silent!.Value) : null, plan.Muting);
+        Assert.Equal(lesson.Muting, Assert.IsType<ParsedLesson>(LessonFormat.Parse(LessonFormat.Write(lesson), "t").Value).Lesson.Muting);
+    }
+
+    [Fact]
+    public void Shifted_arrows_pick_bars_to_repeat()
     {
         using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
 
-        Assert.Equal((1, 1), Picked(PracticeKey.Right));
-        Assert.Equal((2, 2), Picked(PracticeKey.Right));
+        Assert.Equal((1, 1), Picked(PracticeKey.Forward));
+        Assert.Equal((2, 2), Picked(PracticeKey.Forward));
         Assert.Equal((2, 3), Picked(PracticeKey.Widen));
-        Assert.Equal((3, 4), Picked(PracticeKey.Right));
-        Assert.Equal((3, 4), Picked(PracticeKey.Right));
-        Assert.Equal((2, 3), Picked(PracticeKey.Left));
+        Assert.Equal((3, 4), Picked(PracticeKey.Forward));
+        Assert.Equal((3, 4), Picked(PracticeKey.Forward));
+        Assert.Equal((2, 3), Picked(PracticeKey.Back));
         Assert.Equal((2, 2), Picked(PracticeKey.Narrow));
         Assert.Equal((2, 2), Picked(PracticeKey.Narrow));
         Assert.Null(Picked(PracticeKey.Stop));
-        Assert.Equal((4, 4), Picked(PracticeKey.Left));
+        Assert.Equal((4, 4), Picked(PracticeKey.Back));
 
         desk.Press(PracticeKey.Toggle);
         Assert.Equal(new LoopedBars(3, 4, 0, null), desk.State.Plan.Mode.Value);
@@ -94,7 +118,7 @@ public sealed class PracticeDeskTests
         Press(desk, PracticeKey.Setup, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Right, PracticeKey.Stop);
         Assert.True(desk.State.Plan is { IsLoop: true, FromBar: 1, ToBar: 4 });
 
-        desk.Press(PracticeKey.Right);
+        desk.Press(PracticeKey.Forward);
 
         Assert.True(desk.State.Plan is { IsLoop: true, FromBar: 1, ToBar: 1 });
     }

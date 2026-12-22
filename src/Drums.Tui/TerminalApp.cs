@@ -291,8 +291,12 @@ public sealed class TerminalApp(
         // «=» - та же клавиша, что «+», но без Shift.
         { KeyChar: '+' or '=' } => PracticeKey.Faster,
         { KeyChar: '-' or '_' } => PracticeKey.Slower,
-        { Key: ConsoleKey.RightArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Widen,
-        { Key: ConsoleKey.LeftArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Narrow,
+
+        // Те же две клавиши в русской раскладке.
+        { KeyChar: '[' or 'х' or 'Х' } => PracticeKey.Narrow,
+        { KeyChar: ']' or 'ъ' or 'Ъ' } => PracticeKey.Widen,
+        { Key: ConsoleKey.RightArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Forward,
+        { Key: ConsoleKey.LeftArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Back,
         _ => ToPracticeKey(info.Key),
     };
 
