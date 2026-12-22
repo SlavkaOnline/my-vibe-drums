@@ -10,5 +10,6 @@ var app = new TerminalApp(
     new MidiDrumInputs(clock),
     new MidiModuleSound(),
     new JsonSettingsStore(home),
-    new ConsoleKeyboard());
+    new ConsoleKeyboard(),
+    new FileLessonLibrary(home));
 return await app.RunAsync(CliCommand.Parse(args));

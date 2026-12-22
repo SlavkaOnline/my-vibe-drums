@@ -1,0 +1,11 @@
+title: Бит с двумя бочками подряд
+id: 04-double-kick-beat
+tempo: 70
+time: 4/4
+grid: 8
+origin: starter
+
+[1-4]
+HH | xxxx xxxx |
+SD | --x- --x- |
+BD | x--- xx-- |

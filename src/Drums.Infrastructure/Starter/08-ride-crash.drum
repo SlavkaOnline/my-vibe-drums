@@ -1,0 +1,17 @@
+title: Бит на райде с крэшем
+id: 08-ride-crash
+tempo: 75
+time: 4/4
+grid: 8
+origin: starter
+
+[1]
+CR | x--- ---- |
+RD | -xxx xxxx |
+SD | --x- --x- |
+BD | x--- x--- |
+
+[2-4]
+RD | xxxx xxxx |
+SD | --x- --x- |
+BD | x--- x--- |

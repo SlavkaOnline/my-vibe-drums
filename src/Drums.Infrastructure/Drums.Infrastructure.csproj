@@ -3,4 +3,7 @@
     <ProjectReference Include="../Drums.App/Drums.App.csproj" />
     <PackageReference Include="Melanchall.DryWetMidi" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Starter/*.drum" LogicalName="starter/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
