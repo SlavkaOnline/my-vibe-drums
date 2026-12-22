@@ -14,7 +14,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
     [Fact]
-    public void Сохранённое_читается_без_потерь()
+    public void Saved_settings_load_without_loss()
     {
         var kit = DrumKit.Empty
             .Assign(new Pad(Drum.Snare, Zone.Rim), [40, 37])
@@ -47,7 +47,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     }
 
     [Fact]
-    public void Файл_без_фильтра_получает_значения_по_умолчанию()
+    public void File_without_filter_gets_defaults()
     {
         File.WriteAllText(FilePath, "{ }");
 
@@ -65,7 +65,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
     [InlineData("""{ "pads": [ { "note": 300, "drum": "Snare" } ] }""", "300")]
     [InlineData("""{ "pads": [ { "note": 38, "drum": "Гонг" } ] }""", "")]
     [InlineData("""{ "pedal": { "controller": 4, "closed": 5, "open": 5 } }""", "педал")]
-    public void Ошибка_в_файле_объясняется(string json, string reason)
+    public void File_error_is_explained(string json, string reason)
     {
         File.WriteAllText(FilePath, json);
 

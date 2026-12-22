@@ -1,4 +1,6 @@
 using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Drums.Core;
 
@@ -47,6 +49,23 @@ public sealed record Lesson(
     // Наименьшая сетка, в которой и шестнадцатые, и их триоли занимают целое число делений.
     public const int TicksPerWhole = 48;
     public const int TicksPerQuarter = TicksPerWhole / 4;
+
+    /// <summary>Версия нот. Название, темп и имя файла на неё не влияют.</summary>
+    public string ContentHash()
+    {
+        // Строка собирается явно: от устройства записей сохранённая история зависеть не должна.
+        var text = new StringBuilder($"{Time.Beats}/{Time.Unit}");
+        foreach (var bar in Bars)
+        {
+            text.Append($"|{(int)bar.Grid}");
+            foreach (var note in bar.Notes)
+            {
+                text.Append($";{note.Tick},{note.Pad.Drum},{note.Pad.Zone},{note.Pad.Opening},{note.Stroke},{(note.ZoneRequired ? 1 : 0)}");
+            }
+        }
+
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
+    }
 
     /// <summary>Темп в процентах от темпа урока, в допустимых пределах.</summary>
     public int TempoAt(int percent) =>

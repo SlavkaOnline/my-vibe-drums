@@ -18,7 +18,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void За_десять_минут_отклонение_не_копится()
+    public void Deviation_does_not_build_up_over_ten_minutes()
     {
         _metronome.Start(Track, tempo: 97, volume: 80);
         Play(TimeSpan.FromMinutes(10));
@@ -30,7 +30,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void Смена_темпа_на_ходу_не_теряет_и_не_повторяет_клики()
+    public void Tempo_change_while_playing_neither_loses_nor_repeats_clicks()
     {
         _metronome.Start(Track, 60, 80);
         Play(TimeSpan.FromSeconds(4.5));
@@ -45,7 +45,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void После_остановки_будущие_клики_не_звучат()
+    public void Future_clicks_are_silent_after_stop()
     {
         _metronome.Start(Track, 240, 80);
         Play(TimeSpan.FromSeconds(1));
@@ -57,7 +57,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void После_сна_компьютера_пропущенные_клики_не_звучат_пачкой()
+    public void Clicks_missed_during_sleep_do_not_play_in_a_burst()
     {
         _metronome.Start(Track, 120, 80);
         _clock.Advance(TimeSpan.FromMinutes(1));
@@ -67,7 +67,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void Положение_показывает_такт_и_долю()
+    public void Position_shows_bar_and_beat()
     {
         _metronome.Start(Track, 60, 80);
         Play(TimeSpan.FromSeconds(6));
@@ -76,7 +76,7 @@ public sealed class MetronomeTests
     }
 
     [Fact]
-    public void Удар_по_той_же_ноте_после_возврата_клика_остаётся_ударом()
+    public void Hit_on_the_same_note_after_the_echo_is_still_a_hit()
     {
         var echo = ClickEcho.For(new ModuleNote(10, 37, 110)).Add(TimeSpan.FromSeconds(1));
 

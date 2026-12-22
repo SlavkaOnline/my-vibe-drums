@@ -12,7 +12,7 @@ public sealed class DrumInputTests
     private readonly StopwatchClock _clock = new();
 
     [Fact]
-    public void Подключённая_установка_есть_в_списке()
+    public void Connected_kit_is_listed()
     {
         using var kit = new VirtualDrumKit();
 
@@ -20,7 +20,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public void Неизвестное_устройство_не_найдено()
+    public void Unknown_device_is_not_found()
     {
         var connection = new MidiDrumInputs(_clock).Connect("нет такого");
 
@@ -28,7 +28,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task Удары_и_педаль_приходят_по_порядку()
+    public async Task Hits_and_pedal_arrive_in_order()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);
@@ -45,7 +45,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task Отпускание_ноты_не_считается_ударом()
+    public async Task Note_release_is_not_a_hit()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);
@@ -58,7 +58,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task Время_удара_не_зависит_от_того_когда_сигнал_прочитан()
+    public async Task Hit_time_does_not_depend_on_when_it_is_read()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);
@@ -74,7 +74,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task После_отключения_приходит_потеря_устройства_и_поток_завершается()
+    public async Task Unplugging_reports_device_loss_and_ends_the_stream()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);
@@ -87,7 +87,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task Монитор_собирает_сводку_по_реальным_событиям()
+    public async Task Monitor_summarizes_real_events()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);
@@ -107,7 +107,7 @@ public sealed class DrumInputTests
     }
 
     [Fact]
-    public async Task Нота_отправленная_модулю_доходит_до_него()
+    public async Task Note_sent_to_module_reaches_it()
     {
         using var kit = new VirtualDrumKit();
         using var input = Connect(kit);

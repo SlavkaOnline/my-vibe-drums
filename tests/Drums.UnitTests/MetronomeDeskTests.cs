@@ -15,7 +15,7 @@ public sealed class MetronomeDeskTests
     [Theory]
     [InlineData(null)]
     [InlineData("NUX DM-310 MIDI-IN")]
-    public void Сам_находит_звуковой_выход_установки(string? device)
+    public void Finds_the_kit_audio_output_by_itself(string? device)
     {
         using var desk = Open(AppSettings.Default with { Device = device });
 
@@ -23,7 +23,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Без_установки_берёт_системный_выход()
+    public void Without_a_kit_uses_the_system_output()
     {
         using var desk = new MetronomeDesk(_clock, _outputs, new StubModule(), AppSettings.Default);
 
@@ -31,7 +31,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Другой_выход_включается_без_остановки_метронома()
+    public void Another_output_is_switched_without_stopping()
     {
         using var desk = Open();
         desk.Press(MetronomeKey.Toggle);
@@ -45,7 +45,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Модуль_выбирается_только_когда_клик_услышан()
+    public void Module_is_chosen_only_when_the_click_was_heard()
     {
         using var desk = Open();
         TryModule(desk);
@@ -59,7 +59,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Если_клик_не_слышен_остаётся_звук_компьютера()
+    public void Computer_sound_stays_if_the_click_is_not_heard()
     {
         using var desk = Open();
         TryModule(desk);
@@ -71,7 +71,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Значения_не_выходят_за_пределы()
+    public void Values_stay_within_limits()
     {
         using var desk = Open(AppSettings.Default with { Metronome = MetronomeSettings.Default with { Tempo = 240, Volume = 100 } });
         desk.Press(MetronomeKey.More);
@@ -83,7 +83,7 @@ public sealed class MetronomeDeskTests
     }
 
     [Fact]
-    public void Пропавший_звук_останавливает_метроном_и_объясняется()
+    public void Lost_sound_stops_the_metronome_and_is_explained()
     {
         using var desk = Open();
         desk.Press(MetronomeKey.Toggle);

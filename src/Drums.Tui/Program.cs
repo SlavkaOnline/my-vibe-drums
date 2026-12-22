@@ -13,5 +13,7 @@ var app = new TerminalApp(
     new ConsoleKeyboard(),
     new FileLessonLibrary(home),
     new ClickOutputs(clock),
-    clock);
+    new SqlitePracticeHistory(home),
+    clock,
+    TimeProvider.System);
 return await app.RunAsync(CliCommand.Parse(args));

@@ -8,7 +8,7 @@ public sealed class MonitorTests
     private readonly ManualClock _clock = new();
 
     [Fact]
-    public async Task Помнит_только_последние_сигналы_но_считает_все_удары()
+    public async Task Keeps_only_recent_signals_but_counts_every_hit()
     {
         var state = await Play(kit =>
         {
@@ -25,7 +25,7 @@ public sealed class MonitorTests
     }
 
     [Fact]
-    public async Task Педаль_показывает_диапазон_и_текущее_положение()
+    public async Task Pedal_shows_range_and_current_position()
     {
         var state = await Play(kit =>
         {
@@ -39,7 +39,7 @@ public sealed class MonitorTests
     }
 
     [Fact]
-    public async Task Отключение_сохраняет_собранное()
+    public async Task Unplugging_keeps_what_was_collected()
     {
         var state = await Play(kit =>
         {

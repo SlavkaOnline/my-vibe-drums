@@ -13,7 +13,7 @@ public sealed class ScoreTests
     [InlineData(HitLevel.Beginner, -40, Timing.Early)]
     [InlineData(HitLevel.Medium, 30, Timing.Late)]
     [InlineData(HitLevel.Strict, -16, Timing.Early)]
-    public void Попадание_оценивается_по_окнам_уровня(HitLevel level, int delta, Timing expected)
+    public void Hit_is_judged_by_the_level_windows(HitLevel level, int delta, Timing expected)
     {
         var score = Strike(Lesson(Snares, level), 1000 + delta, Drum.Snare);
 
@@ -21,7 +21,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Удар_вне_окна_это_пропуск_и_лишний()
+    public void Hit_outside_the_window_is_a_miss_and_an_extra()
     {
         var score = End(Strike(Lesson(Snares), 1120, Drum.Snare));
 
@@ -30,7 +30,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Второй_удар_по_той_же_ноте_лишний()
+    public void Second_hit_on_the_same_note_is_extra()
     {
         var score = Strike(Strike(Lesson(Snares), 990, Drum.Snare), 1060, Drum.Snare);
 
@@ -39,7 +39,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Между_быстрыми_нотами_граница_посередине()
+    public void Boundary_between_fast_notes_is_halfway()
     {
         // Шестнадцатые при 240: 62,5 мс между нотами, окно ±80.
         var lesson = Lesson("SD | xx-- ---- ---- ---- |", tempo: 240);
@@ -49,7 +49,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Перепутанный_том_это_одна_ошибка()
+    public void Wrong_tom_is_a_single_mistake()
     {
         var struck = Strike(Lesson("FT | ---- x--- ---- ---- |"), 1010, Drum.Tom2);
         Assert.Single(struck.Extras);
@@ -63,7 +63,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Другая_зона_засчитана_с_пометкой_а_обязательная_это_ошибка()
+    public void Other_zone_is_marked_but_a_required_one_is_a_mistake()
     {
         var rim = new Pad(Drum.Snare, Zone.Rim);
 
@@ -72,7 +72,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Открытый_хай_хэт_вместо_закрытого_это_ошибка()
+    public void Open_hi_hat_instead_of_closed_is_a_mistake()
     {
         var open = new Pad(Drum.HiHat, Opening: Opening.Open);
 
@@ -80,22 +80,22 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Неизвестное_открытие_не_оценивается() =>
+    public void Unknown_opening_is_not_judged() =>
         Assert.IsType<NoteHit>(Strike(Lesson("HH | x--- ---- ---- ---- |"), 0, Drum.HiHat).Notes[0].Result.Value);
 
     [Fact]
-    public void Педаль_хай_хэта_не_бывает_лишней_но_засчитывается_если_нужна()
+    public void Hi_hat_pedal_is_never_extra_but_counts_when_required()
     {
         Assert.Empty(Strike(Lesson(Snares), 500, Drum.HiHatPedal).Extras);
         Assert.IsType<NoteHit>(Strike(Lesson("HF | x--- ---- ---- ---- |"), 0, Drum.HiHatPedal).Notes[0].Result.Value);
     }
 
     [Fact]
-    public void Удар_в_паузе_записан_как_лишний() =>
+    public void Hit_in_a_rest_is_recorded_as_extra() =>
         Assert.Equal(6, Assert.Single(Strike(Lesson(Snares), 500, Drum.Crash).Extras).Tick, 3);
 
     [Fact]
-    public void Процент_учитывает_лишние_удары()
+    public void Percent_includes_extra_hits()
     {
         // 20 нот: 9 точно, 9 поздно, 2 пропущены, и 4 лишних удара.
         var score = Lesson("[1-5]\n" + Snares);
@@ -118,12 +118,12 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Без_ударов_и_нот_процента_нет() => Assert.Null(ScoreSummary.Of(Lesson(Snares)).SuccessPercent);
+    public void No_hits_and_no_notes_give_no_percent() => Assert.Null(ScoreSummary.Of(Lesson(Snares)).SuccessPercent);
 
     [Theory]
     [InlineData(0, 30)]
     [InlineData(20, 30)]
-    public void Калибровка_берёт_медиану(int noise, int expected)
+    public void Calibration_takes_the_median(int noise, int expected)
     {
         var calibration = Enumerable.Range(0, 20).Aggregate(Calibration.Empty, (all, i) =>
             all.Add(TimeSpan.FromMilliseconds(i < 4 ? 300 : i == 10 ? 200 : 30 + (i % 2 == 0 ? noise : -noise))));
@@ -133,7 +133,7 @@ public sealed class ScoreTests
     }
 
     [Fact]
-    public void Неровные_удары_не_дают_поправки()
+    public void Uneven_hits_give_no_correction()
     {
         var calibration = Enumerable.Range(0, 20).Aggregate(Calibration.Empty, (all, i) => all.Add(TimeSpan.FromMilliseconds(i % 2 == 0 ? 80 : -80)));
 

@@ -7,10 +7,14 @@ namespace Drums.Core;
 public sealed record ScoreSummary(int Notes, int Hits, int Perfect, int Early, int Late, int Extras, TimeSpan MeanDelta, TimeSpan Spread)
 {
     /// <summary>Доля попаданий среди нот и лишних ударов. Нет, если ничего не сыграно.</summary>
-    public double? SuccessPercent => Notes + Extras == 0 ? null : 100.0 * Hits / (Notes + Extras);
+    public double? SuccessPercent => Success(Hits, Notes, Extras);
 
     /// <summary>Доля точных среди попаданий.</summary>
-    public double? RhythmPercent => Hits == 0 ? null : 100.0 * Perfect / Hits;
+    public double? RhythmPercent => Rhythm(Perfect, Hits);
+
+    public static double? Success(int hits, int notes, int extras) => notes + extras == 0 ? null : 100.0 * hits / (notes + extras);
+
+    public static double? Rhythm(int perfect, int hits) => hits == 0 ? null : 100.0 * perfect / hits;
 
     public static ScoreSummary Of(params IReadOnlyList<Score> scores)
     {

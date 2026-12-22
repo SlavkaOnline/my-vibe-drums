@@ -9,7 +9,7 @@ public sealed class KitSetupTests
     private static readonly Pad HatOpen = new(Drum.HiHat, Zone.Main, Opening.Open);
 
     [Fact]
-    public void Без_подтверждения_ничего_не_назначается()
+    public void Nothing_is_assigned_without_confirmation()
     {
         var setup = Hit(KitSetup.Start(DrumKit.Empty), 36, 36);
 
@@ -18,7 +18,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Подтверждение_тишины_не_пропускает_зону()
+    public void Confirming_silence_does_not_skip_the_zone()
     {
         var setup = KitSetup.Start(DrumKit.Empty).Press(SetupKey.Confirm);
 
@@ -26,7 +26,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Из_нескольких_нот_берётся_самая_частая()
+    public void Most_frequent_of_several_notes_is_taken()
     {
         var setup = Hit(KitSetup.Start(DrumKit.Empty), 41, 36, 36).Press(SetupKey.Confirm);
 
@@ -34,7 +34,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Можно_взять_все_услышанные_ноты()
+    public void All_heard_notes_can_be_taken()
     {
         var setup = Hit(KitSetup.Start(DrumKit.Empty), 35, 36).Press(SetupKey.ConfirmAll);
 
@@ -42,7 +42,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Занятая_нота_не_переходит_без_второго_подтверждения()
+    public void Taken_note_does_not_move_without_a_second_confirmation()
     {
         var asked = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 36).Press(SetupKey.Confirm);
 
@@ -53,7 +53,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Перенастройка_одной_зоны_не_трогает_остальные()
+    public void Reassigning_one_zone_leaves_the_others()
     {
         var kit = DrumKit.Empty.Assign(new(Drum.Kick), [36]).Assign(new(Drum.Snare), [38]);
 
@@ -64,7 +64,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Без_изменений_о_сохранении_не_спрашивают()
+    public void No_changes_means_no_save_question()
     {
         var kit = DrumKit.Empty.Assign(new(Drum.Kick), [36]);
 
@@ -74,7 +74,7 @@ public sealed class KitSetupTests
     [Theory]
     [InlineData(127, 0)]
     [InlineData(0, 127)]
-    public void Закрытое_положение_педали_то_в_котором_её_держат(int closed, int open)
+    public void Closed_pedal_position_is_the_one_being_held(int closed, int open)
     {
         var setup = At("Педаль хай-хэта, ход");
         foreach (var value in (int[])[open, closed, open, closed])
@@ -86,7 +86,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Разные_ноты_хай_хэта_определяют_открытие_сами()
+    public void Different_hi_hat_notes_define_opening_themselves()
     {
         var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [46]);
 
@@ -99,7 +99,7 @@ public sealed class KitSetupTests
     [InlineData(80, Opening.Closed)]
     [InlineData(40, Opening.Open)]
     [InlineData(null, Opening.None)]
-    public void При_общей_ноте_открытие_определяет_педаль(int? pedal, Opening expected)
+    public void Pedal_defines_opening_for_a_shared_note(int? pedal, Opening expected)
     {
         var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [42]) with { Pedal = new PedalRange(4, 127, 0) };
 
@@ -107,14 +107,14 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Порог_открытия_настраивается()
+    public void Opening_threshold_is_adjustable()
     {
         Assert.Equal(Opening.Open, new PedalRange(4, 127, 0, 0.2).At(90));
         Assert.Equal(Opening.Closed, new PedalRange(4, 127, 0, 0.8).At(90));
     }
 
     [Fact]
-    public void Очистка_открытого_хай_хэта_оставляет_закрытый()
+    public void Clearing_open_hi_hat_keeps_the_closed_one()
     {
         var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [42]).Clear(HatOpen);
 
@@ -122,7 +122,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Ошибочное_назначение_исправляется_возвратом_назад()
+    public void Wrong_assignment_is_fixed_by_going_back()
     {
         var wrong = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 41).Press(SetupKey.Confirm);
 
@@ -136,7 +136,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Назад_можно_вернуться_и_от_вопроса_о_занятой_ноте()
+    public void Can_go_back_from_the_taken_note_question()
     {
         var asked = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 36).Press(SetupKey.Confirm);
 
@@ -148,7 +148,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void От_первой_зоны_назад_идти_некуда()
+    public void Cannot_go_back_from_the_first_zone()
     {
         Assert.Equal("Бочка", KitSetup.Start(DrumKit.Empty).Press(SetupKey.Previous).Step.Title);
     }
@@ -163,7 +163,7 @@ public sealed class KitSetupTests
     [InlineData(Drum.Crash, Zone.Edge, Opening.None, "(edge)")]
     [InlineData(Drum.Ride, Zone.Main, Opening.None, "(bow)")]
     [InlineData(Drum.Ride, Zone.Edge, Opening.None, "(edge)")]
-    public void Зоны_тарелок_подписаны_как_на_модуле(Drum drum, Zone zone, Opening opening, string label)
+    public void Cymbal_zones_are_named_as_on_the_module(Drum drum, Zone zone, Opening opening, string label)
     {
         var step = KitSetup.Steps.Single(step => step is AssignPad assign && assign.Pad == new Pad(drum, zone, opening));
 
@@ -171,7 +171,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Незаконченную_настройку_можно_продолжить_с_того_же_места()
+    public void Unfinished_setup_resumes_from_the_same_place()
     {
         var stopped = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 38).Press(SetupKey.Confirm);
 
@@ -185,7 +185,7 @@ public sealed class KitSetupTests
     }
 
     [Fact]
-    public void Черновик_живёт_пока_игрок_не_решит_его_судьбу()
+    public void Draft_lives_until_the_player_decides_its_fate()
     {
         var draft = Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm).Draft;
         var asked = KitSetup.Start(DrumKit.Empty, draft: draft);

@@ -21,7 +21,7 @@ public sealed class LessonLibraryTests : IDisposable
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
     [Fact]
-    public void Первый_запуск_создаёт_стартовый_набор_без_ошибок()
+    public void First_run_creates_starter_lessons_without_errors()
     {
         var entries = new FileLessonLibrary(_home).Load();
 
@@ -31,7 +31,7 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
-    public void Правки_и_удаления_пользователя_сохраняются()
+    public void User_edits_and_deletions_are_kept()
     {
         var first = new FileLessonLibrary(_home).Load();
         var edited = Ready(first[0]).Path;
@@ -47,7 +47,7 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
-    public void Ошибочный_файл_не_мешает_остальным()
+    public void Broken_file_does_not_affect_the_others()
     {
         Write("bad.drum", Beat.Replace("| ---- x--- ---- x--- |", "| ---- x--- |"));
         Write("good.drum", Beat);
@@ -61,7 +61,7 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
-    public void Без_id_он_берётся_из_имени_файла()
+    public void Missing_id_is_taken_from_the_file_name()
     {
         Write("мой-бит.drum", Beat);
 
@@ -69,7 +69,7 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
-    public void Одинаковый_id_у_двух_файлов_объясняется()
+    public void Duplicate_id_is_explained()
     {
         Write("a.drum", "id: beat\n" + Beat);
         Write("b.drum", "id: beat\n" + Beat);
@@ -82,7 +82,7 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
-    public void Созданные_упражнения_видны_вместе_с_уроками()
+    public void Generated_exercises_are_listed_with_lessons()
     {
         Write("a.drum", Beat);
         Directory.CreateDirectory(Path.Combine(_home, "generated"));

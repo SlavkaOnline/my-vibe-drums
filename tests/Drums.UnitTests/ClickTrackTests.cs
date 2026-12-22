@@ -13,7 +13,7 @@ public sealed class ClickTrackTests
     [InlineData(6, 8, ClickDivision.Quarters, "A.s.s.B.s.s.")]
     [InlineData(6, 8, ClickDivision.Triplets, "A.s.s.B.s.s.")]
     [InlineData(7, 8, ClickDivision.Quarters, "A.B.B.B.B.B.B.")]
-    public void Рисунок_такта(int beats, int unit, ClickDivision division, string sixteenths)
+    public void Bar_pattern(int beats, int unit, ClickDivision division, string sixteenths)
     {
         var track = new ClickTrack(new TimeSignature(beats, unit), division, Accent: true);
 
@@ -27,15 +27,15 @@ public sealed class ClickTrackTests
     }
 
     [Fact]
-    public void Триоли_делят_четверть_на_три() =>
+    public void Triplets_split_a_quarter_into_three() =>
         Assert.Equal([0, 4, 8, 12], new ClickTrack(FourFour, ClickDivision.Triplets, true).Between(0, 13).Select(click => click.Tick));
 
     [Fact]
-    public void Без_акцента_первая_доля_как_остальные() =>
+    public void Without_accent_the_first_beat_is_like_the_others() =>
         Assert.All(new ClickTrack(FourFour, ClickDivision.Quarters, false).Between(0, 96), click => Assert.Equal(ClickKind.Beat, click.Kind));
 
     [Fact]
-    public void Отсчёт_заканчивается_ровно_перед_первой_долей()
+    public void Count_in_ends_right_before_the_first_beat()
     {
         var track = new ClickTrack(FourFour, ClickDivision.Quarters, true, CountInBars: 1);
 
@@ -43,7 +43,7 @@ public sealed class ClickTrackTests
     }
 
     [Fact]
-    public void Клик_молчит_два_такта_через_два_а_отсчёт_слышен_всегда()
+    public void Click_mutes_two_bars_of_four_but_count_in_is_always_heard()
     {
         var track = new ClickTrack(FourFour, ClickDivision.Quarters, true, CountInBars: 1, new Muting(2, 2));
 
@@ -51,7 +51,7 @@ public sealed class ClickTrackTests
     }
 
     [Fact]
-    public void Смена_темпа_не_сдвигает_уже_сыгранное()
+    public void Tempo_change_does_not_move_what_was_played()
     {
         var before = Timeline.Start(TimeSpan.FromSeconds(10), 0, 60);
         var after = before.ChangeTempo(48, 120);
@@ -68,6 +68,6 @@ public sealed class ClickTrackTests
     [InlineData(85, 50, 43)]
     [InlineData(40, 50, 30)]
     [InlineData(200, 150, 240)]
-    public void Темп_урока_в_процентах(int tempo, int percent, int expected) =>
+    public void Lesson_tempo_in_percent(int tempo, int percent, int expected) =>
         Assert.Equal(expected, new Lesson("a", "a", tempo, FourFour, false, new Own(), []).TempoAt(percent));
 }

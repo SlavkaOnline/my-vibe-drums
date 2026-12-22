@@ -5,6 +5,11 @@ namespace Drums.App;
 
 public enum PracticeKey { Toggle, Left, Right, Up, Down, Setup, Legend, Stop }
 
+/// <summary>Итог законченной тренировки.</summary>
+/// <param name="Previous">Прошлый раз с теми же нотами.</param>
+/// <param name="HistoryProblem">Почему тренировка не сохранена.</param>
+public sealed record PracticeOutcome(PracticeReport Report, PastPractice? Previous, string? HistoryProblem);
+
 /// <param name="Run">Нет, пока урок ни разу не запускали.</param>
 /// <param name="NotSetUp">Барабаны из урока, которых нет в настройке установки.</param>
 public sealed record PracticeState(
@@ -18,6 +23,12 @@ public sealed record PracticeState(
     /// <summary>Выбранная строка настроек. Нет, если список закрыт.</summary>
     public PlanField? Selected { get; init; }
 
+    /// <summary>Нет, пока урок не закончен или в нём ничего не сыграно.</summary>
+    public PracticeOutcome? Outcome { get; init; }
+
+    /// <summary>Итог открыт поверх нот.</summary>
+    public bool ShowsOutcome { get; init; }
+
     /// <summary>Урок идёт или стоит на паузе.</summary>
     public bool IsActive => Run is { Stage: not Finished };
 }
@@ -29,6 +40,8 @@ public sealed class PracticeDesk : IDisposable
     private readonly IDrumInputs _inputs;
     private readonly IClickOutputs _outputs;
     private readonly IModuleSound _module;
+    private readonly IPracticeHistory _history;
+    private readonly TimeProvider _time;
     private readonly AppSettings _settings;
     private readonly Lesson _lesson;
     private readonly ImmutableList<Drum> _notSetUp;
@@ -36,6 +49,8 @@ public sealed class PracticeDesk : IDisposable
     private PracticePlan _plan;
     private PlanField? _selected;
     private bool _showLegend;
+    private volatile PracticeOutcome? _outcome;
+    private bool _outcomeClosed;
     private string? _problem;
     private PracticeSession? _session;
     private IDrumInput? _input;
@@ -43,16 +58,29 @@ public sealed class PracticeDesk : IDisposable
     private CancellationTokenSource? _stop;
     private Task _running = Task.CompletedTask;
 
-    public PracticeDesk(IClock clock, IDrumInputs inputs, IClickOutputs outputs, IModuleSound module, AppSettings settings, Lesson lesson)
+    public PracticeDesk(IClock clock, IDrumInputs inputs, IClickOutputs outputs, IModuleSound module, IPracticeHistory history, TimeProvider time, AppSettings settings, Lesson lesson)
     {
         (_clock, _inputs, _outputs, _module, _settings, _lesson) = (clock, inputs, outputs, module, settings, lesson);
+        (_history, _time) = (history, time);
         (_plan, _showLegend) = (PracticePlan.For(lesson, settings), settings.ShowLegend);
         var known = settings.Kit.Pads.Values.Select(pad => pad.Drum).ToHashSet();
         var needed = lesson.Bars.SelectMany(bar => bar.Notes).Select(note => note.Pad.Drum).ToHashSet();
         _notSetUp = Staff.Drums.RemoveAll(drum => !needed.Contains(drum) || known.Contains(drum));
     }
 
-    public PracticeState State => new(_lesson, _plan, _showLegend, _notSetUp, _session?.Snapshot, _problem) { Selected = _selected };
+    public PracticeState State
+    {
+        get
+        {
+            var outcome = _outcome;
+            return new PracticeState(_lesson, _plan, _showLegend, _notSetUp, _session?.Snapshot, _problem)
+            {
+                Selected = _selected,
+                Outcome = outcome,
+                ShowsOutcome = outcome is not null && !_outcomeClosed,
+            };
+        }
+    }
 
     /// <summary>Настройки с тем, что игрок поменял на этом экране.</summary>
     public AppSettings Settings => _settings with
@@ -66,7 +94,8 @@ public sealed class PracticeDesk : IDisposable
     public void Press(PracticeKey key)
     {
         _problem = null;
-        var isActive = State.IsActive;
+        var state = State;
+        var isActive = state.IsActive;
         switch (key)
         {
             case PracticeKey.Legend:
@@ -75,7 +104,15 @@ public sealed class PracticeDesk : IDisposable
             case PracticeKey.Setup or PracticeKey.Stop when _selected is not null:
                 _selected = null;
                 break;
+            case PracticeKey.Stop when state.ShowsOutcome:
+                _outcomeClosed = true;
+                break;
+            case PracticeKey.Setup when state is { ShowsOutcome: true, Outcome.Report.WorstBar: { } worst }:
+                _plan = _plan with { IsLoop = true, FromBar = worst + 1, ToBar = worst + 1 };
+                Start();
+                break;
             case PracticeKey.Setup when !isActive:
+                _outcomeClosed = true;
                 _selected = PlanField.Tempo;
                 break;
             case PracticeKey.Stop:
@@ -115,6 +152,7 @@ public sealed class PracticeDesk : IDisposable
     private void Start()
     {
         Close();
+        (_outcome, _outcomeClosed) = (null, false);
         if (_settings.Kit.IsEmpty)
         {
             _problem = "Сначала пройдите настройку установки: приложение не знает, где какой барабан.";
@@ -145,12 +183,33 @@ public sealed class PracticeDesk : IDisposable
                 });
                 _stop = new CancellationTokenSource();
                 var (session, stop) = (_session, _stop.Token);
-                _running = Task.Run(() => session.RunAsync(stop));
+                var (mode, windows) = (_plan.Mode, HitWindows.Of(_plan.Level));
+                _running = Task.Run(async () =>
+                {
+                    await session.RunAsync(stop);
+                    session.Stop();
+                    _outcome = Conclude(session.Snapshot, mode, windows);
+                });
                 break;
             case ClickUnavailable unavailable:
                 _problem = unavailable.Reason;
                 break;
         }
+    }
+
+    /// <summary>Подводит итог и сохраняет его. К этому времени игра закончена, и диск ей не мешает.</summary>
+    private PracticeOutcome? Conclude(PracticeSnapshot end, PracticeMode mode, HitWindows windows)
+    {
+        var report = PracticeReport.Of(_lesson.Time, end.Passes);
+        if (report.Summary.SuccessPercent is null)
+        {
+            return null;
+        }
+
+        var hash = _lesson.ContentHash();
+        var previous = _history.Load(_lesson.Id) is HistoryLoaded loaded ? loaded.Practices.Find(past => past.ContentHash == hash) : null;
+        var saving = _history.Save(new PracticeRecord(_time.GetUtcNow(), _lesson, mode, windows, end.Stage is Finished { Complete: true }, end.Passes));
+        return new PracticeOutcome(report, previous, saving is HistoryUnavailable unavailable ? unavailable.Reason : null);
     }
 
     private void PauseOrResume()

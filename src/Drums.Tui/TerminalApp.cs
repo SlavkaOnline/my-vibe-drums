@@ -12,7 +12,9 @@ public sealed class TerminalApp(
     IKeyboard keyboard,
     ILessonLibrary library,
     IClickOutputs clicks,
-    IClock clock)
+    IPracticeHistory history,
+    IClock clock,
+    TimeProvider time)
 {
     private const int Success = 0;
     private const int Failure = 1;
@@ -24,6 +26,7 @@ public sealed class TerminalApp(
         OpenMenu => await WithSettings(_ => MenuAsync()),
         ShowLessons => Lessons(),
         PlayLesson play => await WithSettings(settings => PlayAsync(play.Id, settings)),
+        ShowHistory show => History(show.LessonId),
         ShowDevices => Devices(),
         WatchMidi watch => await WithSettings(settings => WithInput(watch.Device, settings, MonitorAsync)),
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
@@ -43,6 +46,7 @@ public sealed class TerminalApp(
     private async Task<int> MenuAsync()
     {
         const string lessons = "Уроки";
+        const string past = "История";
         const string setup = "Настройка установки";
         const string monitor = "Монитор MIDI";
         const string metronome = "Метроном";
@@ -52,11 +56,14 @@ public sealed class TerminalApp(
 
         while (true)
         {
-            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, metronome, setup, latency, filter, monitor, exit));
+            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, past, metronome, setup, latency, filter, monitor, exit));
             switch (choice)
             {
                 case lessons:
                     await ChooseLessonAsync();
+                    break;
+                case past:
+                    ChooseHistory();
                     break;
                 case filter:
                     await WithSettings(settings => Task.FromResult(SetUpFilter(settings)));
@@ -81,9 +88,87 @@ public sealed class TerminalApp(
 
     private int Lessons()
     {
-        console.Write(LessonListView.Render(library.Load()));
+        var entries = library.Load();
+        console.Write(LessonListView.Render(entries, LastPractices(Ready(entries))));
         return Success;
     }
+
+    private static List<Lesson> Ready(IEnumerable<LessonEntry> entries) =>
+        [.. entries.Select(entry => entry is ReadyLesson ready ? ready.Lesson : null).OfType<Lesson>()];
+
+    /// <summary>Последняя тренировка каждого урока с нынешними нотами.</summary>
+    private Dictionary<string, PastPractice> LastPractices(List<Lesson> lessons)
+    {
+        var practices = Practices(null) ?? [];
+        var last = new Dictionary<string, PastPractice>();
+        foreach (var lesson in lessons)
+        {
+            var hash = lesson.ContentHash();
+            if (practices.FirstOrDefault(practice => practice.LessonId == lesson.Id && practice.ContentHash == hash) is { } found)
+            {
+                last[lesson.Id] = found;
+            }
+        }
+
+        return last;
+    }
+
+    /// <summary>Нет, если историю прочитать не удалось. Причина уже показана.</summary>
+    private IReadOnlyList<PastPractice>? Practices(string? lessonId)
+    {
+        switch (history.Load(lessonId))
+        {
+            case HistoryLoaded loaded:
+                return loaded.Practices;
+            case HistoryUnavailable unavailable:
+                console.MarkupLineInterpolated($"[red]История недоступна: {unavailable.Reason}[/]");
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    private int History(string? lessonId)
+    {
+        if (Practices(lessonId) is not { } practices)
+        {
+            return Failure;
+        }
+
+        console.Write(HistoryView.Render(practices, Ready(library.Load())));
+        return Success;
+    }
+
+    private void ChooseHistory()
+    {
+        while (Practices(null) is { } practices)
+        {
+            if (practices.Count == 0)
+            {
+                console.Write(HistoryView.Render(practices, []));
+                console.WriteLine();
+                return;
+            }
+
+            var played = practices.DistinctBy(practice => practice.LessonId).ToList();
+            var all = new HistoryPick("Все уроки", null);
+            var back = new HistoryPick("Назад", null);
+            var choice = console.Prompt(new SelectionPrompt<HistoryPick>()
+                .Title("[bold]История[/]")
+                .PageSize(15)
+                .MoreChoicesText("[grey]ниже есть ещё[/]")
+                .UseConverter(pick => Markup.Escape(pick.Title))
+                .AddChoices([all, .. played.Select(practice => new HistoryPick(practice.Title, practice.LessonId)), back]));
+            if (ReferenceEquals(choice, back))
+            {
+                return;
+            }
+
+            History(choice.LessonId);
+        }
+    }
+
+    private sealed record HistoryPick(string Title, string? LessonId);
 
     /// <param name="Lesson">Нет у пункта «Назад».</param>
     private sealed record LessonPick(Lesson? Lesson);
@@ -99,12 +184,13 @@ public sealed class TerminalApp(
                 console.Write(problems);
             }
 
-            var lessons = entries.Select(entry => entry is ReadyLesson ready ? ready.Lesson : null).OfType<Lesson>().ToList();
+            var lessons = Ready(entries);
+            var last = LastPractices(lessons);
             var choice = console.Prompt(new SelectionPrompt<LessonPick>()
                 .Title("[bold]Уроки[/]")
                 .PageSize(15)
                 .MoreChoicesText("[grey]ниже есть ещё[/]")
-                .UseConverter(pick => pick.Lesson is { } lesson ? LessonListView.Line(lesson) : "Назад")
+                .UseConverter(pick => pick.Lesson is { } lesson ? LessonListView.Line(lesson, last.GetValueOrDefault(lesson.Id)) : "Назад")
                 .AddChoices(lessons.Append(null).Select(lesson => new LessonPick(lesson))));
             if (choice.Lesson is not { } chosen)
             {
@@ -123,7 +209,7 @@ public sealed class TerminalApp(
 
     private async Task<int> PlayAsync(Lesson lesson, AppSettings settings)
     {
-        using var desk = new PracticeDesk(clock, inputs, clicks, sound, settings, lesson);
+        using var desk = new PracticeDesk(clock, inputs, clicks, sound, history, time, settings, lesson);
         var view = new PracticeView(lesson, console.Profile.Capabilities.Unicode ? ScoreGlyphs.Unicode : ScoreGlyphs.Ascii);
         var shown = Draw();
         await console.Live(shown).StartAsync(async live =>
@@ -133,7 +219,7 @@ public sealed class TerminalApp(
             {
                 while (keyboard.TryRead() is { } pressed)
                 {
-                    if (pressed is ConsoleKey.Escape && desk.State is { IsActive: false, Selected: null })
+                    if (pressed is ConsoleKey.Escape && desk.State is { IsActive: false, Selected: null, ShowsOutcome: false })
                     {
                         return;
                     }
@@ -224,6 +310,7 @@ public sealed class TerminalApp(
             drums metronome                   метроном и проверка клика
             drums latency                     калибровка задержки
             drums play <урок>                 сыграть урок по его id
+            drums history [урок]              сыгранное и прогресс
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств

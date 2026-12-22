@@ -12,15 +12,15 @@ public sealed class SeamSummaryTests
     [InlineData(50, 50, 1, 0)]
     [InlineData(0, 70, 0, 70)]
     [InlineData(40, -30, 0, -70)]
-    public void Переход_чистый_когда_между_ударами_нет_лишней_паузы(int last, int first, int clean, int gap) =>
+    public void Seam_is_clean_when_there_is_no_extra_gap(int last, int first, int clean, int gap) =>
         Assert.Equal(new SeamSummary(1, clean, TimeSpan.FromMilliseconds(gap)), SeamSummary.Of([Pass(0, last), Pass(first, 0)]));
 
     [Fact]
-    public void Пропущенное_начало_считается_переходом_но_не_чистым() =>
+    public void Missed_start_counts_as_a_seam_but_not_a_clean_one() =>
         Assert.Equal(new SeamSummary(1, 0, null), SeamSummary.Of([Pass(0, 0), Pass(null, 0)]));
 
     [Fact]
-    public void После_отсчёта_перехода_нет() =>
+    public void There_is_no_seam_after_a_count_in() =>
         Assert.Equal(new SeamSummary(0, 0, null), SeamSummary.Of([Pass(0, 0), Pass(0, 0) with { IsJoined = false }]));
 
     private static PassResult Pass(int? first, int? last) => new(0, 60, true, IsJoined: true, new Score(

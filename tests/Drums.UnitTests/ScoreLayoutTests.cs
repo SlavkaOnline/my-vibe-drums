@@ -15,7 +15,7 @@ public sealed class ScoreLayoutTests
     [InlineData("4/4", "8t", "xxx x-x x-- -xx", "8_8_8t 4 8t 4 (8)8_8t")]
     [InlineData("6/8", "8", "xxx x--", "8_8_8 4.")]
     [InlineData("3/4", "8", "---- --", "(1)")]
-    public void Запись_ритма(string time, string grid, string strokes, string expected)
+    public void Rhythm_notation(string time, string grid, string strokes, string expected)
     {
         var layout = Layout($"time: {time}\ngrid: {grid}\n[1]\nSD | {strokes} |");
         var bar = layout.Bars[0].Hands;
@@ -34,7 +34,7 @@ public sealed class ScoreLayoutTests
     }
 
     [Fact]
-    public void Руки_стоят_на_одном_штиле_а_ноги_на_своём()
+    public void Hands_share_one_stem_and_feet_have_their_own()
     {
         var bar = Layout("time: 4/4\ngrid: 8\n[1]\nBD | x--- ---- |\nHH | o--- ---- |\nSD.rim | X--- ---- |").Bars[0];
 
@@ -48,7 +48,7 @@ public sealed class ScoreLayoutTests
     }
 
     [Fact]
-    public void У_ног_свои_паузы_а_под_нотами_счёт()
+    public void Feet_have_their_own_rests_and_the_count_is_below()
     {
         // Последний такт упражнения с листка: заполнение на напольном томе.
         var bar = Layout("""
@@ -68,11 +68,11 @@ public sealed class ScoreLayoutTests
     }
 
     [Fact]
-    public void Молчащий_голос_не_пишет_пауз() =>
+    public void Silent_voice_writes_no_rests() =>
         Assert.Empty(Layout("time: 4/4\ngrid: 8\n[1]\nHH | xxxx xxxx |").Bars[0].Feet.Rests);
 
     [Fact]
-    public void Головка_указывает_на_свою_ноту_в_оценке()
+    public void Head_points_to_its_note_in_the_score()
     {
         var lesson = Parse("time: 4/4\ngrid: 8\n[1-2]\nBD | x--- x--- |\nHH | xxxx xxxx |");
         var score = Score.Start(lesson, HitWindows.Of(HitLevel.Beginner), tick => lesson.TimeOf(0, tick, 60));
@@ -88,7 +88,7 @@ public sealed class ScoreLayoutTests
     }
 
     [Fact]
-    public void У_каждого_барабана_своё_место() =>
+    public void Every_drum_has_its_own_place() =>
         Assert.Equal(Enum.GetValues<Drum>().Length, Enum.GetValues<Drum>().Select(Staff.PlaceOf).Distinct().Count());
 
     private static string Spaced(IEnumerable<string> symbols) =>

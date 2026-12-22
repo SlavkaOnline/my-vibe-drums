@@ -11,7 +11,7 @@ public sealed class PracticeTests
 
     /// <summary>Виртуальный игрок бьёт по нотам в срок, удары идут через настоящий MIDI-драйвер.</summary>
     [Fact]
-    public async Task Урок_сыгранный_вовремя_засчитан_целиком()
+    public async Task Lesson_played_on_time_scores_in_full()
     {
         var latency = TimeSpan.FromMilliseconds(40);
         var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse(
@@ -47,7 +47,7 @@ public sealed class PracticeTests
 
     /// <summary>Брейк по напольному и сразу начало: один переход сыгран без паузы, перед другим игрок задумался.</summary>
     [Fact]
-    public async Task Переход_из_конца_брейка_к_началу_попадает_в_итог()
+    public async Task Seam_from_fill_end_to_start_is_in_the_result()
     {
         var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse(
             "title: Т\ntempo: 120\ntime: 2/4\ngrid: 16\n[1]\nSD | x--- ---- |\nFT | ---- xxxx |", "t").Value).Lesson;

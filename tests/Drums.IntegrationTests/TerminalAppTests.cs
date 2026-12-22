@@ -15,7 +15,7 @@ public sealed class TerminalAppTests : IDisposable
     public void Dispose() => Directory.Delete(_home, recursive: true);
 
     [Fact]
-    public async Task Список_устройств_показывает_установку()
+    public async Task Device_list_shows_the_kit()
     {
         using var kit = new VirtualDrumKit();
 
@@ -24,7 +24,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Монитор_показывает_удар_и_закрывается_при_отключении()
+    public async Task Monitor_shows_a_hit_and_closes_on_unplug()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("monitor", kit.Name);
@@ -45,7 +45,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Неизвестное_устройство_даёт_понятную_ошибку()
+    public async Task Unknown_device_gives_a_clear_error()
     {
         Assert.Equal(1, await Run("monitor", "нет такого"));
         Assert.Contains("Нет устройства с именем «нет такого»", _screen.Text);
@@ -54,14 +54,14 @@ public sealed class TerminalAppTests : IDisposable
     [Theory]
     [InlineData("click", "200")]
     [InlineData("танцуй")]
-    public async Task Ошибка_в_команде_показывает_справку(params string[] args)
+    public async Task Bad_command_shows_help(params string[] args)
     {
         Assert.Equal(1, await Run(args));
         Assert.Contains("drums devices", _screen.Text);
     }
 
     [Fact]
-    public async Task Настройка_сохраняет_только_подтверждённое_после_переигрывания()
+    public async Task Setup_saves_only_what_was_confirmed_after_replay()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("setup", kit.Name);
@@ -94,7 +94,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Ошибочно_подтверждённую_зону_можно_исправить_вернувшись_назад()
+    public async Task Wrongly_confirmed_zone_can_be_fixed_by_going_back()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("setup", kit.Name);
@@ -119,7 +119,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Отказ_от_сохранения_не_меняет_раскладку()
+    public async Task Declining_to_save_keeps_the_mapping()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("setup", kit.Name);
@@ -140,7 +140,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Подтверждённое_можно_сохранить_после_обрыва_кабеля()
+    public async Task Confirmed_zones_can_be_saved_after_cable_loss()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("setup", kit.Name);
@@ -161,7 +161,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Подтверждённая_зона_сохраняется_сразу_и_настройка_продолжается_после_закрытия()
+    public async Task Confirmed_zone_is_saved_at_once_and_setup_resumes_after_closing()
     {
         using var kit = new VirtualDrumKit();
         var interrupted = Run("setup", kit.Name);
@@ -198,7 +198,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Поправка_задержки_вводится_вручную_и_сохраняется_для_выхода()
+    public async Task Latency_is_entered_by_hand_and_saved_per_output()
     {
         using var kit = new VirtualDrumKit();
         Settings.Save(AppSettings.Default with { Device = kit.Name, Metronome = MetronomeSettings.Default with { AudioOutput = "Мой выход" } });
@@ -215,7 +215,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Урок_играется_по_нотам_от_отсчёта_до_итога()
+    public async Task Lesson_plays_from_count_in_to_result()
     {
         using var kit = new VirtualDrumKit();
         var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
@@ -245,13 +245,20 @@ public sealed class TerminalAppTests : IDisposable
         await Shows("Лишний удар: Крэш");
         TestContext.Current.TestOutputHelper?.WriteLine($"Отметка на экране через {struck.ElapsedMilliseconds} мс");
         await Shows("Нот 0 из 2");
+        await Shows("Ошибки: пропусков");
         _keyboard.Press(ConsoleKey.Escape);
-
+        _keyboard.Press(ConsoleKey.Escape);
         Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+
+        // Другой запуск приложения видит сыгранное в истории и в списке уроков.
+        Assert.Equal(0, await Run("history"));
+        Assert.Matches("Мой бит.*199.*весь урок.*0%", _screen.Text);
+        Assert.Equal(0, await Run("lessons"));
+        Assert.Matches("Мой бит.*0%, темп 199", _screen.Text);
     }
 
     [Fact]
-    public async Task Повтор_тактов_включается_на_экране_урока_и_даёт_итог_по_переходам()
+    public async Task Loop_is_enabled_on_the_lesson_screen_and_reports_seams()
     {
         using var kit = new VirtualDrumKit();
         var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
@@ -281,12 +288,13 @@ public sealed class TerminalAppTests : IDisposable
         _keyboard.Press(ConsoleKey.Escape);
         await Shows("Переход к началу: чисто 0 из");
         _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
 
         Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
     }
 
     [Fact]
-    public async Task Урок_без_настройки_установки_объясняет_что_делать()
+    public async Task Lesson_without_kit_setup_explains_what_to_do()
     {
         var running = Run("play", "01-single-strokes");
 
@@ -305,7 +313,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Метроном_играет_через_модуль_после_подтверждения_и_запоминает_выбор()
+    public async Task Metronome_plays_through_module_once_confirmed_and_remembers_it()
     {
         using var kit = new VirtualDrumKit();
         var lastOutput = new ClickOutputs(new StopwatchClock()).AudioOutputs().LastOrDefault()?.Name;
@@ -340,7 +348,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Библиотека_показывает_уроки_и_причины_ошибок()
+    public async Task Library_shows_lessons_and_error_reasons()
     {
         var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
         await File.WriteAllTextAsync(Path.Combine(lessons, "a.drum"), "title: Мой бит\ntempo: 90\ntime: 3/4\n[1]", TestContext.Current.CancellationToken);
@@ -354,7 +362,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Испорченные_настройки_не_перезаписываются()
+    public async Task Broken_settings_are_not_overwritten()
     {
         var path = Path.Combine(_home, "settings.json");
         await File.WriteAllTextAsync(path, "{ сломано", TestContext.Current.CancellationToken);
@@ -399,7 +407,7 @@ public sealed class TerminalAppTests : IDisposable
         console.Profile.Width = 200;
         console.Profile.Height = 30;
         var clock = new StopwatchClock();
-        var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), clock);
+        var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), new SqlitePracticeHistory(_home), clock, TimeProvider.System);
         return app.RunAsync(CliCommand.Parse(args));
     }
 }
