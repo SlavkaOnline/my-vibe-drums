@@ -292,23 +292,14 @@ public sealed class PracticeDesk : IDisposable
 
     private IDrumInput? Connect()
     {
-        var ports = _inputs.List();
-        var port = _settings.Device is { } device ? KitNames.Closest(ports, port => port.Name, device) : null;
-        if (port is null)
-        {
-            _problem = "Установка не подключена. Включите модуль, проверьте кабель и нажмите пробел ещё раз.";
-            return null;
-        }
-
-        switch (_inputs.Connect(port.Id))
+        switch (KitLink.Open(_inputs, _settings.Device))
         {
             case Connected connected:
                 return connected.Input;
-            case PortUnavailable unavailable:
-                _problem = $"Не удалось открыть {port.Name}: {unavailable.Reason}";
+            case KitMissing missing:
+                _problem = missing.Reason;
                 return null;
             default:
-                _problem = $"Устройство {port.Name} уже отключено";
                 return null;
         }
     }

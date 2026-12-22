@@ -13,6 +13,7 @@ public sealed class TerminalApp(
     ILessonLibrary library,
     IClickOutputs clicks,
     IPracticeHistory history,
+    IMidiFiles midiFiles,
     IClock clock,
     TimeProvider time)
 {
@@ -37,6 +38,8 @@ public sealed class TerminalApp(
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
         OpenMetronome => await WithSettings(MetronomeAsync),
         CalibrateLatency => await WithSettings(settings => WithInput(null, settings, input => CalibrateAsync(input, settings))),
+        RecordLesson => await WithSettings(RecordAsync),
+        ImportMidi import => await ImportAsync(import.Path),
         PlayNote play => Click(play),
         ShowHelp help => Help(help),
     };
@@ -51,6 +54,8 @@ public sealed class TerminalApp(
     private async Task<int> MenuAsync()
     {
         const string lessons = "Уроки";
+        const string record = "Записать свой урок";
+        const string import = "Импорт .mid";
         const string past = "История";
         const string setup = "Настройка установки";
         const string monitor = "Монитор MIDI";
@@ -63,11 +68,17 @@ public sealed class TerminalApp(
         while (true)
         {
             NextScreen();
-            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, past, metronome, setup, latency, filter, monitor, exit));
+            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, record, import, past, metronome, setup, latency, filter, monitor, exit));
             switch (choice)
             {
                 case lessons:
                     await ChooseLessonAsync();
+                    break;
+                case record:
+                    await RunAsync(new RecordLesson());
+                    break;
+                case import:
+                    await RunAsync(new ImportMidi(null));
                     break;
                 case past:
                     ChooseHistory();
@@ -340,6 +351,8 @@ public sealed class TerminalApp(
             drums latency                     калибровка задержки
             drums play <урок>                 сыграть урок по его id
             drums history [урок]              сыгранное и прогресс
+            drums record                      записать урок с установки
+            drums import [файл.mid]           сделать урок из MIDI-файла
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств
@@ -585,6 +598,207 @@ public sealed class TerminalApp(
 
         return Success;
     }
+
+    private async Task<int> RecordAsync(AppSettings settings)
+    {
+        using var screen = _screen.Open();
+        string? saved = null;
+        using (var desk = new RecordDesk(clock, inputs, clicks, sound, time, settings))
+        {
+            while (saved is null)
+            {
+                if (await PlayTakeAsync(desk) is not { } take)
+                {
+                    return Success;
+                }
+
+                saved = await ReviewAsync(take);
+                desk.Discard();
+            }
+        }
+
+        return await WithSettings(current => PlayAsync(saved, current));
+    }
+
+    /// <returns>Нет, если игрок ушёл с экрана.</returns>
+    private async Task<Take?> PlayTakeAsync(RecordDesk desk)
+    {
+        NextScreen();
+        var state = desk.State;
+        return await console.Live(RecordView.Render(state)).StartAsync(async live =>
+        {
+            live.Refresh();
+            while (true)
+            {
+                while (keyboard.TryRead() is { Key: var pressed })
+                {
+                    if (pressed is ConsoleKey.Escape && desk.State.Run is null)
+                    {
+                        return null;
+                    }
+
+                    if (ToRecordKey(pressed) is { } key && (pressed is not ConsoleKey.Escape || desk.State.Run is not null))
+                    {
+                        desk.Press(key);
+                    }
+                }
+
+                var next = desk.State;
+                if (next.Take is { } take)
+                {
+                    return take;
+                }
+
+                if (next != state)
+                {
+                    state = next;
+                    live.UpdateTarget(RecordView.Render(state));
+                }
+
+                await Task.Delay(Frame);
+            }
+        });
+    }
+
+    private async Task<int> ImportAsync(string? path)
+    {
+        using var screen = _screen.Open();
+        if ((path ?? await AskPathAsync()) is not { Length: > 0 } file)
+        {
+            return Success;
+        }
+
+        return midiFiles.Read(file) switch
+        {
+            SongUnreadable unreadable => Refuse(unreadable.Reason),
+            SongRead read => MidiImport.Read(read.Song) switch
+            {
+                ImportRefused refused => Refuse(refused.Reason),
+                Take take => await ReviewAsync(take) is { } saved ? await WithSettings(settings => PlayAsync(saved, settings)) : Success,
+            },
+        };
+
+        // Команда должна оставить причину в терминале, когда её экран закроется.
+        int Refuse(string reason)
+        {
+            screen.Dispose();
+            return Fail($"Не удалось импортировать {file}: {reason}");
+        }
+    }
+
+    private async Task<string?> AskPathAsync()
+    {
+        NextScreen();
+        var typed = "";
+        return await console.Live(Render()).StartAsync(async live =>
+        {
+            live.Refresh();
+            while (true)
+            {
+                var before = typed;
+                while (keyboard.TryRead() is { } info)
+                {
+                    switch (info.Key)
+                    {
+                        case ConsoleKey.Escape:
+                            return null;
+                        case ConsoleKey.Enter:
+                            return PastedPath.Clean(typed);
+                        case ConsoleKey.Backspace:
+                            typed = typed.Length > 0 ? typed[..^1] : typed;
+                            break;
+                        case var _ when !char.IsControl(info.KeyChar):
+                            typed += info.KeyChar;
+                            break;
+                    }
+                }
+
+                if (typed != before)
+                {
+                    live.UpdateTarget(Render());
+                }
+
+                await Task.Delay(Frame);
+            }
+        });
+
+        Rows Render() => new(
+            new Markup("[bold]Импорт .mid[/]"),
+            new Text("Перетащите файл в это окно или введите путь:"),
+            new Text(""),
+            new Text($"> {typed}_"),
+            new Text(""),
+            new Markup("[grey]Enter - открыть, Esc - назад[/]"));
+    }
+
+    /// <returns>Идентификатор сохранённого урока. Нет, если от него отказались.</returns>
+    private async Task<string?> ReviewAsync(Take take)
+    {
+        NextScreen();
+        var desk = new ReviewDesk(library, take);
+        var view = new ReviewView(console.Profile.Capabilities.Unicode ? ScoreGlyphs.Unicode : ScoreGlyphs.Ascii);
+        var shown = Draw();
+        return await console.Live(shown).StartAsync(async live =>
+        {
+            live.Refresh();
+            while (true)
+            {
+                while (keyboard.TryRead() is { } info)
+                {
+                    if (ToReviewKey(info.Key) is { } key)
+                    {
+                        desk.Press(key);
+                    }
+                    else if (!char.IsControl(info.KeyChar))
+                    {
+                        desk.Type(info.KeyChar);
+                    }
+
+                    switch (desk.State.Stage)
+                    {
+                        case DraftSaved saved:
+                            return saved.LessonId;
+                        case DraftDiscarded:
+                            return null;
+                    }
+                }
+
+                var next = Draw();
+                if (!next.Equals(shown))
+                {
+                    shown = next;
+                    live.UpdateTarget(shown);
+                }
+
+                await Task.Delay(Frame);
+            }
+        });
+
+        CellCanvas Draw() => view.Render(desk.State, console.Profile.Width, console.Profile.Height - 1);
+    }
+
+    private static RecordKey? ToRecordKey(ConsoleKey key) => key switch
+    {
+        ConsoleKey.UpArrow => RecordKey.Up,
+        ConsoleKey.DownArrow => RecordKey.Down,
+        ConsoleKey.LeftArrow => RecordKey.Less,
+        ConsoleKey.RightArrow => RecordKey.More,
+        ConsoleKey.Spacebar or ConsoleKey.Escape => RecordKey.Toggle,
+        _ => null,
+    };
+
+    private static ReviewKey? ToReviewKey(ConsoleKey key) => key switch
+    {
+        ConsoleKey.UpArrow => ReviewKey.Up,
+        ConsoleKey.DownArrow => ReviewKey.Down,
+        ConsoleKey.LeftArrow => ReviewKey.Less,
+        ConsoleKey.RightArrow => ReviewKey.More,
+        ConsoleKey.Enter => ReviewKey.Confirm,
+        ConsoleKey.Tab => ReviewKey.Switch,
+        ConsoleKey.Backspace => ReviewKey.Erase,
+        ConsoleKey.Escape => ReviewKey.Leave,
+        _ => null,
+    };
 
     private async Task<int> CalibrateAsync(IDrumInput input, AppSettings settings)
     {

@@ -14,6 +14,7 @@ var app = new TerminalApp(
     new FileLessonLibrary(home),
     new ClickOutputs(clock),
     new SqlitePracticeHistory(home),
+    new MidiFiles(),
     clock,
     TimeProvider.System);
 return await app.RunAsync(CliCommand.Parse(args));

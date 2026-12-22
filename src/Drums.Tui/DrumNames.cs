@@ -4,6 +4,15 @@ namespace Drums.Tui;
 
 public static class DrumNames
 {
+    public static string Full(Pad pad) => Short(pad.Drum) + pad switch
+    {
+        { Opening: Opening.Open } => " открытый",
+        { Opening: Opening.Closed } => " закрытый",
+        { Zone: Zone.Rim } => ", обод",
+        { Zone: Zone.Edge } => ", край",
+        _ => "",
+    };
+
     /// <summary>Подпись слева от стана, до восьми букв.</summary>
     public static string Short(Drum drum) => drum switch
     {
