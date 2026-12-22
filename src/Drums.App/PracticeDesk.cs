@@ -3,25 +3,26 @@ using Drums.Core;
 
 namespace Drums.App;
 
-public enum PracticeKey { Toggle, Slower, Faster, Easier, Stricter, Legend, Stop }
+public enum PracticeKey { Toggle, Left, Right, Up, Down, Setup, Legend, Stop }
 
 /// <param name="Run">Нет, пока урок ни разу не запускали.</param>
 /// <param name="NotSetUp">Барабаны из урока, которых нет в настройке установки.</param>
 public sealed record PracticeState(
     Lesson Lesson,
-    int Tempo,
-    HitLevel Level,
-    int CountInBars,
+    PracticePlan Plan,
     bool ShowLegend,
     ImmutableList<Drum> NotSetUp,
     PracticeSnapshot? Run,
     string? Problem)
 {
+    /// <summary>Выбранная строка настроек. Нет, если список закрыт.</summary>
+    public PlanField? Selected { get; init; }
+
     /// <summary>Урок идёт или стоит на паузе.</summary>
     public bool IsActive => Run is { Stage: not Finished };
 }
 
-/// <summary>Экран урока без отрисовки: темп, уровень, запуск, пауза и подключение установки.</summary>
+/// <summary>Экран урока без отрисовки: настройки прохождения, запуск, пауза и подключение установки.</summary>
 public sealed class PracticeDesk : IDisposable
 {
     private readonly IClock _clock;
@@ -32,9 +33,8 @@ public sealed class PracticeDesk : IDisposable
     private readonly Lesson _lesson;
     private readonly ImmutableList<Drum> _notSetUp;
 
-    private int _tempo;
-    private HitLevel _level;
-    private int _countInBars;
+    private PracticePlan _plan;
+    private PlanField? _selected;
     private bool _showLegend;
     private string? _problem;
     private PracticeSession? _session;
@@ -46,21 +46,21 @@ public sealed class PracticeDesk : IDisposable
     public PracticeDesk(IClock clock, IDrumInputs inputs, IClickOutputs outputs, IModuleSound module, AppSettings settings, Lesson lesson)
     {
         (_clock, _inputs, _outputs, _module, _settings, _lesson) = (clock, inputs, outputs, module, settings, lesson);
-        (_tempo, _level, _showLegend) = (lesson.Tempo, settings.Level, settings.ShowLegend);
-        _countInBars = settings.Metronome.CountInBars;
+        (_plan, _showLegend) = (PracticePlan.For(lesson, settings), settings.ShowLegend);
         var known = settings.Kit.Pads.Values.Select(pad => pad.Drum).ToHashSet();
         var needed = lesson.Bars.SelectMany(bar => bar.Notes).Select(note => note.Pad.Drum).ToHashSet();
         _notSetUp = Staff.Drums.RemoveAll(drum => !needed.Contains(drum) || known.Contains(drum));
     }
 
-    public PracticeState State => new(_lesson, _tempo, _level, _countInBars, _showLegend, _notSetUp, _session?.Snapshot, _problem);
+    public PracticeState State => new(_lesson, _plan, _showLegend, _notSetUp, _session?.Snapshot, _problem) { Selected = _selected };
 
     /// <summary>Настройки с тем, что игрок поменял на этом экране.</summary>
     public AppSettings Settings => _settings with
     {
-        Level = _level,
+        Level = _plan.Level,
+        Growth = _plan.Growth,
         ShowLegend = _showLegend,
-        Metronome = _settings.Metronome with { CountInBars = _countInBars },
+        Metronome = _settings.Metronome with { CountInBars = _plan.CountInBars },
     };
 
     public void Press(PracticeKey key)
@@ -72,6 +72,12 @@ public sealed class PracticeDesk : IDisposable
             case PracticeKey.Legend:
                 _showLegend = !_showLegend;
                 break;
+            case PracticeKey.Setup or PracticeKey.Stop when _selected is not null:
+                _selected = null;
+                break;
+            case PracticeKey.Setup when !isActive:
+                _selected = PlanField.Tempo;
+                break;
             case PracticeKey.Stop:
                 _session?.Stop();
                 break;
@@ -79,13 +85,18 @@ public sealed class PracticeDesk : IDisposable
                 PauseOrResume();
                 break;
             case PracticeKey.Toggle:
+                _selected = null;
                 Start();
                 break;
-            case PracticeKey.Slower or PracticeKey.Faster when !isActive:
-                _tempo = Math.Clamp(_tempo + (key is PracticeKey.Faster ? 1 : -1), Lesson.MinTempo, Lesson.MaxTempo);
+            case PracticeKey.Up or PracticeKey.Down when _selected is { } selected:
+                var fields = _plan.Fields;
+                _selected = fields[Math.Clamp(fields.IndexOf(selected) + (key is PracticeKey.Down ? 1 : -1), 0, fields.Count - 1)];
                 break;
-            case PracticeKey.Easier or PracticeKey.Stricter when !isActive:
-                _level = (HitLevel)Math.Clamp((int)_level + (key is PracticeKey.Stricter ? 1 : -1), 0, (int)HitLevel.Strict);
+            case PracticeKey.Left or PracticeKey.Right when !isActive:
+                _plan = _plan.Change(_selected ?? PlanField.Tempo, key is PracticeKey.Right ? 1 : -1);
+                break;
+            case PracticeKey.Up or PracticeKey.Down when !isActive:
+                _plan = _plan.Change(PlanField.Level, key is PracticeKey.Up ? 1 : -1);
                 break;
         }
     }
@@ -95,7 +106,7 @@ public sealed class PracticeDesk : IDisposable
     {
         if (!State.IsActive)
         {
-            _countInBars = Math.Clamp(bars, 1, 4);
+            _plan = _plan with { CountInBars = Math.Clamp(bars, 1, 4) };
         }
     }
 
@@ -128,7 +139,10 @@ public sealed class PracticeDesk : IDisposable
                 _output = ready.Output;
                 var latency = TimeSpan.FromMilliseconds(_settings.LatencyMs(ClickRoute.LatencyKey(target)));
                 _session = new PracticeSession(_clock, input, new EchoTracker(ready.Output, target), _lesson, new PracticeOptions(
-                    _tempo, HitWindows.Of(_level), Settings.Metronome, latency, _settings.Kit, _settings.Filter));
+                    _plan.Tempo, HitWindows.Of(_plan.Level), Settings.Metronome, latency, _settings.Kit, _settings.Filter)
+                {
+                    Mode = _plan.Mode,
+                });
                 _stop = new CancellationTokenSource();
                 var (session, stop) = (_session, _stop.Token);
                 _running = Task.Run(() => session.RunAsync(stop));

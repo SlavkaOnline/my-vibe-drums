@@ -133,7 +133,7 @@ public sealed class TerminalApp(
             {
                 while (keyboard.TryRead() is { } pressed)
                 {
-                    if (pressed is ConsoleKey.Escape && !desk.State.IsActive)
+                    if (pressed is ConsoleKey.Escape && desk.State is { IsActive: false, Selected: null })
                     {
                         return;
                     }
@@ -173,10 +173,11 @@ public sealed class TerminalApp(
     private static PracticeKey? ToPracticeKey(ConsoleKey key) => key switch
     {
         ConsoleKey.Spacebar => PracticeKey.Toggle,
-        ConsoleKey.LeftArrow => PracticeKey.Slower,
-        ConsoleKey.RightArrow => PracticeKey.Faster,
-        ConsoleKey.UpArrow => PracticeKey.Stricter,
-        ConsoleKey.DownArrow => PracticeKey.Easier,
+        ConsoleKey.LeftArrow => PracticeKey.Left,
+        ConsoleKey.RightArrow => PracticeKey.Right,
+        ConsoleKey.UpArrow => PracticeKey.Up,
+        ConsoleKey.DownArrow => PracticeKey.Down,
+        ConsoleKey.Enter => PracticeKey.Setup,
         ConsoleKey.Tab => PracticeKey.Legend,
         ConsoleKey.Escape => PracticeKey.Stop,
         _ => null,

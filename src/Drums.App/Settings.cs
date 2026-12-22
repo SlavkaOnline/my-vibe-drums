@@ -11,6 +11,8 @@ public sealed record AppSettings(string? Device, DrumKit Kit, ModuleNote? Click,
 
     public HitLevel Level { get; init; } = HitLevel.Beginner;
 
+    public TempoGrowth Growth { get; init; } = TempoGrowth.Default;
+
     /// <summary>Подписывать барабаны слева от нот.</summary>
     public bool ShowLegend { get; init; } = true;
 

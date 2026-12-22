@@ -97,6 +97,12 @@ public sealed record Score(HitWindows Windows, ImmutableList<ScoredNote> Notes, 
         Extras = Extras.RemoveAll(extra => extra.Tick >= fromTick),
     };
 
+    /// <summary>Назначает новое время ещё не сыгранным нотам.</summary>
+    public Score Retime(Func<int, TimeSpan> timeOf) => this with
+    {
+        Notes = [.. Notes.Select(note => note.Result is Pending ? note with { At = timeOf(note.Tick) } : note)],
+    };
+
     private Score AddExtra(PlayedHit hit) => this with { Extras = Extras.Add(hit) };
 
     private NoteResult Judge(ScoredNote expected, PlayedHit hit, Pad played)

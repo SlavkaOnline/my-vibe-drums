@@ -12,19 +12,20 @@ public sealed record ScoreSummary(int Notes, int Hits, int Perfect, int Early, i
     /// <summary>Доля точных среди попаданий.</summary>
     public double? RhythmPercent => Hits == 0 ? null : 100.0 * Perfect / Hits;
 
-    public static ScoreSummary Of(Score score)
+    public static ScoreSummary Of(params IReadOnlyList<Score> scores)
     {
-        var hits = score.Notes.Select(note => note.Result is NoteHit hit ? hit : null).OfType<NoteHit>().ToList();
+        var notes = scores.SelectMany(score => score.Notes).ToList();
+        var hits = notes.Select(note => note.Result is NoteHit hit ? hit : null).OfType<NoteHit>().ToList();
         var deltas = hits.ConvertAll(hit => hit.Delta.TotalMilliseconds);
         var mean = deltas.Count == 0 ? 0 : deltas.Average();
         var spread = deltas.Count == 0 ? 0 : Math.Sqrt(deltas.Average(delta => (delta - mean) * (delta - mean)));
         return new ScoreSummary(
-            score.Notes.Count(note => note.Result is not Pending),
+            notes.Count(note => note.Result is not Pending),
             hits.Count,
             hits.Count(hit => hit.Timing is Timing.Perfect),
             hits.Count(hit => hit.Timing is Timing.Early),
             hits.Count(hit => hit.Timing is Timing.Late),
-            score.Extras.Count,
+            scores.Sum(score => score.Extras.Count),
             TimeSpan.FromMilliseconds(mean),
             TimeSpan.FromMilliseconds(spread));
     }

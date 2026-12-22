@@ -30,37 +30,41 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
     /// </summary>
     /// <param name="score">Результаты ударов, если урок уже запускали.</param>
     /// <param name="cursor">Место ползунка от начала урока.</param>
-    public void Draw(CellCanvas canvas, int top, int height, bool legend, Score? score, double cursor)
+    /// <param name="first">Первый показываемый такт.</param>
+    /// <param name="end">Такт сразу за последним.</param>
+    /// <param name="isLoop">За последним тактом снова идёт первый.</param>
+    public void Draw(CellCanvas canvas, int top, int height, bool legend, Score? score, double cursor, int first, int end, bool isLoop)
     {
-        var barTicks = layout.Time.BarTicks;
-        var current = Math.Clamp((int)(cursor / barTicks), 0, layout.Bars.Count - 1);
+        var current = Math.Clamp((int)(cursor / layout.Time.BarTicks), first, end - 1);
         if (height < 2 * SystemHeight)
         {
-            DrawSystem(canvas, top, current, layout.Bars.Count, legend, score, cursor);
+            DrawSystem(canvas, top, current, end, isLoop ? first : null, legend, score, cursor);
             return;
         }
 
-        var systems = Systems(canvas.Width, legend);
+        var systems = Systems(canvas.Width, legend, first, end);
         var playing = systems.FindIndex(system => current < system.End);
-        var other = playing + 1 < systems.Count ? playing + 1 : playing - 1;
-        foreach (var index in (int[])[playing, other])
+        var other = playing + 1 < systems.Count ? playing + 1 : isLoop && systems.Count > 1 ? 0 : playing - 1;
+
+        // При нечётном числе строк первая и последняя заняли бы одно место.
+        var row = playing % 2;
+        var otherRow = 1 - row;
+        DrawSystem(canvas, top + (row * SystemHeight), systems[playing].Start, systems[playing].End, null, legend, score, cursor);
+        if (other >= 0)
         {
-            if (index >= 0)
-            {
-                DrawSystem(canvas, top + (index % 2 * SystemHeight), systems[index].Start, systems[index].End, legend, score, cursor);
-            }
+            DrawSystem(canvas, top + (otherRow * SystemHeight), systems[other].Start, systems[other].End, null, legend, score, cursor);
         }
     }
 
-    /// <summary>Делит урок на строки из целых тактов.</summary>
-    private List<(int Start, int End)> Systems(int width, bool legend)
+    /// <summary>Делит показываемые такты на строки.</summary>
+    private List<(int Start, int End)> Systems(int width, bool legend, int first, int last)
     {
         var systems = new List<(int Start, int End)>();
-        for (var start = 0; start < layout.Bars.Count;)
+        for (var start = first; start < last;)
         {
             var end = start;
             var used = Left(legend) + 1;
-            while (end < layout.Bars.Count && (end == start || used + BarWidth(layout.Bars[end]) <= width))
+            while (end < last && (end == start || used + BarWidth(layout.Bars[end]) <= width))
             {
                 used += BarWidth(layout.Bars[end++]);
             }
@@ -72,7 +76,8 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
         return systems;
     }
 
-    private void DrawSystem(CellCanvas canvas, int top, int start, int end, bool legend, Score? score, double cursor)
+    /// <param name="next">Такт, с которого всё повторится после <paramref name="end"/>.</param>
+    private void DrawSystem(CellCanvas canvas, int top, int start, int end, int? next, bool legend, Score? score, double cursor)
     {
         if (legend)
         {
@@ -95,7 +100,22 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
             x += BarWidth(layout.Bars[bar]);
         }
 
-        DrawBarLine(canvas, top, x, end == layout.Bars.Count ? glyphs.EndLine : glyphs.BarLine);
+        DrawBarLine(canvas, top, x, end == layout.Bars.Count || next is not null ? glyphs.EndLine : glyphs.BarLine);
+
+        // Начало следующего прохода видно заранее и ещё без результатов.
+        while (next is { } first && x < canvas.Width)
+        {
+            for (var bar = first; bar < end && x < canvas.Width; bar++)
+            {
+                DrawBar(canvas, top, x, bar, score: null);
+                if (bar == first)
+                {
+                    DrawBarLine(canvas, top, x, glyphs.EndLine);
+                }
+
+                x += BarWidth(layout.Bars[bar]);
+            }
+        }
     }
 
     private void DrawBar(CellCanvas canvas, int top, int x, int index, Score? score)

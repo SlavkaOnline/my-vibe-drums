@@ -251,6 +251,41 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Повтор_тактов_включается_на_экране_урока_и_даёт_итог_по_переходам()
+    {
+        using var kit = new VirtualDrumKit();
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(lessons, "a.drum"),
+            "title: Мой бит\ntempo: 200\ntime: 2/4\ngrid: 8\n[1-2]\nSD | x-x- |",
+            TestContext.Current.CancellationToken);
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Kit = DrumKit.Empty.Assign(new Pad(Drum.Snare), [38]),
+            Click = new ModuleNote(10, 76, 110),
+            Metronome = MetronomeSettings.Default with { Source = ClickSource.Module },
+        });
+        var running = Run("play", "a");
+
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Повтор тактов");
+        _keyboard.Press(ConsoleKey.DownArrow);
+        _keyboard.Press(ConsoleKey.DownArrow);
+        _keyboard.Press(ConsoleKey.DownArrow);
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("Сколько проходов");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("проход 3");
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Переход к началу: чисто 0 из");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Урок_без_настройки_установки_объясняет_что_делать()
     {
         var running = Run("play", "01-single-strokes");
