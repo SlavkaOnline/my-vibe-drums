@@ -19,11 +19,16 @@ public sealed record OpenMetronome;
 
 public sealed record CalibrateLatency;
 
+public sealed record RecordLesson;
+
+/// <param name="Path">Без него программа спросит.</param>
+public sealed record ImportMidi(string? Path);
+
 public sealed record PlayNote(int Note, string? Device);
 
 public sealed record ShowHelp(string? Problem);
 
-public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowHistory, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, CalibrateLatency, PlayNote, ShowHelp)
+public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowHistory, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, CalibrateLatency, RecordLesson, ImportMidi, PlayNote, ShowHelp)
 {
     public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
     {
@@ -35,6 +40,9 @@ public union CliCommand(OpenMenu, ShowLessons, PlayLesson, ShowHistory, ShowDevi
         ["play", var id] => new PlayLesson(id),
         ["history"] => new ShowHistory(null),
         ["history", var id] => new ShowHistory(id),
+        ["record"] => new RecordLesson(),
+        ["import"] => new ImportMidi(null),
+        ["import", var path] => new ImportMidi(path),
         ["devices"] => new ShowDevices(),
         ["monitor"] => new WatchMidi(null),
         ["monitor", var device] => new WatchMidi(device),

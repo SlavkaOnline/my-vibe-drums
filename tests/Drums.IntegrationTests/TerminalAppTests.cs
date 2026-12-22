@@ -525,6 +525,85 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Imported_file_shows_losses_and_never_overwrites_silently()
+    {
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(lessons, "бит.drum"), "title: Старый\ntempo: 90\ntime: 4/4\n[1]", TestContext.Current.CancellationToken);
+        var source = Path.Combine(_home, "бит.mid");
+        SampleMidi.Write(source, SampleMidi.Track("Ударные", 9, (0, 36), (480, 38), (960, 56)));
+        var running = Run("import", source);
+
+        await Shows("пропущена нота 56, ударов: 1");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("бит.drum уже есть");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        // Ноту без соответствия можно назначить на том же экране, она последняя в списке.
+        for (var row = 0; row < 10; row++)
+        {
+            _keyboard.Press(ConsoleKey.DownArrow);
+        }
+
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("Всё перенесено без потерь");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("«бит 2»");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.StartsWith("title: Старый", await File.ReadAllTextAsync(Path.Combine(lessons, "бит.drum"), TestContext.Current.CancellationToken));
+        Assert.Equal(
+            [Drum.Kick, Drum.Snare, Drum.Kick],
+            Saved("бит-2").Bars.Single().Notes.Select(note => note.Pad.Drum));
+    }
+
+    [Fact]
+    public async Task Groove_is_recorded_from_the_kit_and_becomes_a_lesson()
+    {
+        using var kit = new VirtualDrumKit();
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Kit = DrumKit.Empty.Assign(new Pad(Drum.Snare), [38]),
+            Click = new ModuleNote(10, 76, 110),
+            Metronome = MetronomeSettings.Default with { Source = ClickSource.Module, Tempo = 200, Time = new TimeSignature(2, 4) },
+        });
+        var running = Run("record");
+
+        await Shows("Сколько тактов");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("отсчёт");
+        await Shows("такт 1 из 2");
+        kit.Strike(38);
+        await Shows("ударов: 1");
+        await Shows("Название");
+        for (var letter = 0; letter < 30; letter++)
+        {
+            _keyboard.Press(ConsoleKey.Backspace);
+        }
+
+        foreach (var letter in "Мой бит")
+        {
+            _keyboard.Type(letter);
+        }
+
+        await Shows("Мой бит");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        var lesson = Saved("мой-бит");
+        Assert.Equal(("Мой бит", 200, 2), (lesson.Title, lesson.Tempo, lesson.Bars.Count));
+        Assert.Equal(Drum.Snare, Assert.Single(lesson.Bars.SelectMany(bar => bar.Notes)).Pad.Drum);
+    }
+
+    private Lesson Saved(string id) =>
+        new FileLessonLibrary(_home).Load().Select(entry => entry is ReadyLesson ready ? ready.Lesson : null).Single(lesson => lesson?.Id == id)!;
+
+    [Fact]
     public async Task Broken_settings_are_not_overwritten()
     {
         var path = Path.Combine(_home, "settings.json");
@@ -572,7 +651,7 @@ public sealed class TerminalAppTests : IDisposable
         console.Profile.Width = 200;
         console.Profile.Height = 30;
         var clock = new StopwatchClock();
-        var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), new SqlitePracticeHistory(_home), clock, TimeProvider.System);
+        var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), new SqlitePracticeHistory(_home), new MidiFiles(), clock, TimeProvider.System);
         return app.RunAsync(CliCommand.Parse(args));
     }
 }

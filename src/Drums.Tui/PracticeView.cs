@@ -212,7 +212,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private static string YesNo(bool value) => value ? "да" : "нет";
 
-    private static IEnumerable<string> Wrap(string text, int width) => text.Split('\n').SelectMany(line => WrapLine(line, width));
+    internal static IEnumerable<string> Wrap(string text, int width) => text.Split('\n').SelectMany(line => WrapLine(line, width));
 
     private static IEnumerable<string> WrapLine(string text, int width)
     {

@@ -38,6 +38,9 @@ public static partial class LessonFormat
         ("8", Grid.Eighths), ("16", Grid.Sixteenths), ("8t", Grid.EighthTriplets), ("16t", Grid.SixteenthTriplets),
     ];
 
+    /// <summary>Порядок одновременных нот в такте.</summary>
+    internal static int RowOf(Drum drum) => Rows.FindIndex(row => row.Drum == drum);
+
     /// <param name="fallbackId">Идентификатор, если в тексте его нет.</param>
     public static LessonParse Parse(string text, string fallbackId) => new Reader(fallbackId).Read(text);
 
@@ -392,7 +395,7 @@ public static partial class LessonFormat
                 }
             }
 
-            return new Bar(grid, [.. notes.Values.OrderBy(note => note.Tick).ThenBy(note => Rows.FindIndex(row => row.Drum == note.Pad.Drum))]);
+            return new Bar(grid, [.. notes.Values.OrderBy(note => note.Tick).ThenBy(note => RowOf(note.Pad.Drum))]);
         }
 
         private static (Drum Drum, Zone Zone, bool Named)? ReadRowName(string name)

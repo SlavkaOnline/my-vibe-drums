@@ -65,6 +65,16 @@ internal sealed class FullScreen(IAnsiConsole console)
 
     private sealed class Closing(Action close) : IDisposable
     {
-        public void Dispose() => close();
+        private bool _isClosed;
+
+        // Экран можно закрыть раньше конца using, чтобы сообщение осталось в терминале.
+        public void Dispose()
+        {
+            if (!_isClosed)
+            {
+                _isClosed = true;
+                close();
+            }
+        }
     }
 }

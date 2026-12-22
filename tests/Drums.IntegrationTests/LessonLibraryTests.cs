@@ -43,6 +43,29 @@ public sealed class LessonLibraryTests : IDisposable
     }
 
     [Fact]
+    public void Saved_lesson_replaces_another_only_when_asked()
+    {
+        var library = new FileLessonLibrary(_home);
+        var starter = Ready(library.Load()[0]);
+        var changed = starter.Lesson with { Tempo = 99, Origin = new Own() };
+
+        Assert.Equal(new NameTaken(starter.Path, $"{changed.Title} 2"), library.Save(changed, replace: false).Value);
+        Assert.Equal(starter.Lesson.Tempo, Ready(library.Load()[0]).Lesson.Tempo);
+
+        Assert.Equal(new LessonSaved(starter.Path), library.Save(changed, replace: true).Value);
+        Assert.Equal(99, Ready(library.Load()[0]).Lesson.Tempo);
+    }
+
+    [Fact]
+    public void First_saved_lesson_does_not_cancel_the_starter_set()
+    {
+        var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse(Beat, "мой").Value).Lesson with { Id = "мой" };
+
+        Assert.IsType<LessonSaved>(new FileLessonLibrary(_home).Save(lesson, replace: false).Value);
+        Assert.True(new FileLessonLibrary(_home).Load().Count > 10);
+    }
+
+    [Fact]
     public void User_edits_and_deletions_are_kept()
     {
         var first = new FileLessonLibrary(_home).Load();

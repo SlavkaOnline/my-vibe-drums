@@ -41,6 +41,34 @@ public sealed class FileLessonLibrary(string home) : ILessonLibrary
         return entries.ToImmutable();
     }
 
+    public LessonSaving Save(Lesson lesson, bool replace)
+    {
+        // Чтение заодно создаёт стартовый набор: иначе новая папка с одним уроком отменила бы его.
+        try
+        {
+            var owners = Load().Select(entry => entry is ReadyLesson ready ? ready : null).OfType<ReadyLesson>().ToDictionary(ready => ready.Lesson.Id, ready => ready.Path);
+            if (!replace && Taken(lesson.Id) is { } taken)
+            {
+                var free = Enumerable.Range(2, int.MaxValue - 2).Select(number => $"{lesson.Title} {number}").First(title => Taken(LessonDraft.IdOf(title)) is null);
+                return new NameTaken(taken, free);
+            }
+
+            var path = Taken(lesson.Id) ?? PathOf(lesson.Id);
+            var draft = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(draft, LessonFormat.Write(lesson));
+            File.Move(draft, path, overwrite: replace);
+            return new LessonSaved(path);
+
+            string? Taken(string id) => owners.TryGetValue(id, out var owner) ? owner : File.Exists(PathOf(id)) ? PathOf(id) : null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return new LessonNotSaved(error.Message);
+        }
+    }
+
+    private string PathOf(string id) => Path.Combine(_lessons, $"{id}.drum");
+
     private static LessonEntry Read(string path)
     {
         try
