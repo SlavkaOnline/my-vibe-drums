@@ -34,6 +34,9 @@ public union PracticeStage(CountingIn, PlayingLesson, Paused, Finished);
 /// <param name="Score">Все ноты урока с результатами нынешнего прохода.</param>
 public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage Stage, double Tick, int StartTick, Score Score)
 {
+    /// <summary>Темп, который начнётся дальше. Нет, если смена не ожидается.</summary>
+    public int? NextTempo { get; init; }
+
     /// <summary>Номер прохода с нуля.</summary>
     public int Pass { get; init; }
 
@@ -97,6 +100,7 @@ public sealed class PracticeSession : IPracticeSession
     private int _tempo;
     private int _tempoBefore;
     private double _tempoFrom;
+    private TempoRamp? _ramp;
 
     /// <summary>Сразу начинает отсчёт. Вход и выход закрывает тот, кто их открыл.</summary>
     public PracticeSession(IClock clock, IDrumInput input, EchoTracker output, Lesson lesson, PracticeOptions options)
@@ -108,6 +112,7 @@ public sealed class PracticeSession : IPracticeSession
             WholeLesson => new LoopedBars(0, lesson.Bars.Count, Passes: 1, Ramp: null),
             WaitForNotes => throw new ArgumentException("Waiting mode is run by WaitingSession", nameof(options)),
         };
+        _ramp = _loop.Ramp;
         _passBars = _loop.EndBar - _loop.FirstBar;
         _firstBar = _loop.FirstBar;
         (_tempo, _tempoBefore, _tempoFrom) = (options.Tempo, options.Tempo, FirstTick);
@@ -131,9 +136,10 @@ public sealed class PracticeSession : IPracticeSession
                 var tick = IsRunning ? TickNow : _tick;
                 var pass = PassAt(Math.Max(tick, FirstTick));
                 var offset = pass * PassTicks;
-                var tempo = (int)Math.Round(_timeline.TempoAt(Math.Max(tick, FirstTick)));
+                var tempo = _stage is Paused ? TempoAfterPause : (int)Math.Round(_timeline.TempoAt(Math.Max(tick, FirstTick)));
                 return new PracticeSnapshot(_lesson, tempo, _stage, tick - offset, FirstTick - offset, OnLesson(ScoreOf(pass)))
                 {
+                    NextTempo = _stage is not Finished && tempo != _tempo ? _tempo : null,
                     Pass = pass,
                     Passes = _passes,
                     IsMuted = _stage is PlayingLesson && Muting?.Mutes((int)(tick / BarTicks)) is true,
@@ -147,6 +153,8 @@ public sealed class PracticeSession : IPracticeSession
     private Muting? Muting => _options.Muting is { } muting ? muting with { FirstBar = _loop.FirstBar } : null;
 
     private int BarTicks => _lesson.Time.BarTicks;
+
+    private int TempoAfterPause => FirstTick >= _tempoFrom ? _tempo : _tempoBefore;
 
     private int PassTicks => _passBars * BarTicks;
 
@@ -192,17 +200,35 @@ public sealed class PracticeSession : IPracticeSession
                 return;
             }
 
-            _stage = new CountingIn();
-            _timeline = CountInTo(_firstBar);
-            if (_tempoFrom > FirstTick)
-            {
-                ChangeTempo(_tempoFrom);
-            }
-
-            _score = _score.Replay(FirstTick, tick => _timeline.TimeOf(tick));
+            CountIn();
             if (FirstTick == StartOf(_passes.Count))
             {
                 _passAfterCountIn = _passes.Count;
+            }
+        }
+    }
+
+    /// <summary>Во время игры темп меняется со следующего такта, на отсчёте и паузе сразу.</summary>
+    public void ChangeTempo(int tempo)
+    {
+        lock (_gate)
+        {
+            Pump();
+            _ramp = _ramp is { } ramp ? ramp with { Min = Math.Min(ramp.Min, tempo), Max = Math.Max(ramp.Max, tempo) } : null;
+            switch (_stage)
+            {
+                case PlayingLesson:
+                    _tempoBefore = (int)Math.Round(_timeline.TempoAt(TickNow));
+                    _tempo = tempo;
+                    ChangeTempoFrom((Math.Floor(TickNow / BarTicks) + 1) * BarTicks, BarTicks);
+                    break;
+                case Paused:
+                    (_tempo, _tempoBefore, _tempoFrom) = (tempo, tempo, FirstTick);
+                    break;
+                case CountingIn:
+                    (_tempo, _tempoBefore, _tempoFrom) = (tempo, tempo, FirstTick);
+                    CountIn();
+                    break;
             }
         }
     }
@@ -381,19 +407,20 @@ public sealed class PracticeSession : IPracticeSession
         _passes = _passes.Add(closed);
         AddNotesOf(pass + 2);
 
-        if (_stage is Finished || _loop.Ramp is not { } ramp || ramp.Growth.Next(_passes, _tempo, ramp.Min, ramp.Max) is var next && next == _tempo)
+        if (_stage is Finished || _ramp is not { } ramp || ramp.Growth.Next(_passes, _tempo, ramp.Min, ramp.Max) is var next && next == _tempo)
         {
             return;
         }
 
         (_tempoBefore, _tempo) = (_tempo, next);
-        ChangeTempo(StartOf(pass + 1));
+        ChangeTempoFrom(StartOf(pass + 1), PassTicks);
     }
 
-    private void ChangeTempo(double from)
+    /// <param name="every">На сколько отложить смену, если клики в прежнем темпе уже отданы.</param>
+    private void ChangeTempoFrom(double from, double every)
     {
         _tempoFrom = from;
-        if (_metronome.ChangeTempoFrom(from, PassTicks, _tempo) is { } changed)
+        if (_metronome.ChangeTempoFrom(from, every, _tempo) is { } changed)
         {
             (_tempoFrom, _timeline) = changed;
             _score = _score.Retime(tick => _timeline.TimeOf(tick));
@@ -432,10 +459,23 @@ public sealed class PracticeSession : IPracticeSession
             : pass with { Notes = _lessonNotes.RemoveRange(first, _passNotes.Count).InsertRange(first, pass.Notes) };
     }
 
+    /// <summary>Отсчёт перед нынешним тактом, ноты с него играются заново.</summary>
+    private void CountIn()
+    {
+        _stage = new CountingIn();
+        _timeline = CountInTo(_firstBar);
+        if (_tempoFrom > FirstTick)
+        {
+            ChangeTempoFrom(_tempoFrom, BarTicks);
+        }
+
+        _score = _score.Replay(FirstTick, tick => _timeline.TimeOf(tick));
+    }
+
     private Timeline CountInTo(int bar)
     {
         var click = _options.Click;
         var track = new ClickTrack(_lesson.Time, click.Division, click.Accent, click.CountInBars, Muting, bar, EndBar);
-        return _metronome.Start(track, FirstTick >= _tempoFrom ? _tempo : _tempoBefore, click.Volume);
+        return _metronome.Start(track, TempoAfterPause, click.Volume);
     }
 }

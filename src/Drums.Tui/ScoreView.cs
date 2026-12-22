@@ -21,6 +21,8 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
     private const int HandsRestPlace = 3;
     private const int FeetRestPlace = 7;
 
+    private (int First, int End) _picked;
+
     // Второй крэш стоит в строке второго ребра, поэтому подписан, только когда есть в уроке.
     private readonly bool _hasSecondCrash = layout.Bars.Any(bar =>
         bar.Hands.Chords.Any(chord => chord.Heads.Any(head => head.Place == Staff.PlaceOf(Drum.Crash2))));
@@ -37,8 +39,10 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
     /// <param name="first">Первый показываемый такт.</param>
     /// <param name="end">Такт сразу за последним.</param>
     /// <param name="isLoop">За последним тактом снова идёт первый.</param>
-    public void Draw(CellCanvas canvas, int top, int height, bool legend, Score? score, double cursor, int first, int end, bool isLoop)
+    /// <param name="picked">Такты, выбранные для повтора: номера с нуля, второй не входит.</param>
+    public void Draw(CellCanvas canvas, int top, int height, bool legend, Score? score, double cursor, int first, int end, bool isLoop, (int First, int End) picked = default)
     {
+        _picked = picked;
         var current = Math.Clamp((int)(cursor / layout.Time.BarTicks), first, end - 1);
         if (height < 2 * SystemHeight)
         {
@@ -101,6 +105,7 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
         {
             DrawBar(canvas, top, x, bar, score);
             DrawCursorAndExtras(canvas, top, x, bar, score, cursor);
+            LightPicked(canvas, top, x, bar);
             x += BarWidth(layout.Bars[bar]);
         }
 
@@ -316,6 +321,21 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
             {
                 canvas.Light(column, top + row);
             }
+        }
+    }
+
+    /// <summary>Подсвечивает номер и счёт выбранного такта, ноты остаются как есть.</summary>
+    private void LightPicked(CellCanvas canvas, int top, int x, int index)
+    {
+        if (index < _picked.First || index >= _picked.End)
+        {
+            return;
+        }
+
+        for (var column = x; column < x + BarWidth(layout.Bars[index]); column++)
+        {
+            canvas.Light(column, top + OpenRow);
+            canvas.Light(column, top + CountRow);
         }
     }
 
