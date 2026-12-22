@@ -68,6 +68,7 @@ public sealed class TerminalApp(
         while (true)
         {
             NextScreen();
+            MenuArt.For(console.Profile.Width, console.Profile.Height).ForEach(console.MarkupLine);
             var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, record, import, past, metronome, setup, latency, filter, monitor, exit));
             switch (choice)
             {
