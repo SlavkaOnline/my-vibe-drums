@@ -153,6 +153,24 @@ public sealed class KitSetupTests
         Assert.Equal("Бочка", KitSetup.Start(DrumKit.Empty).Press(SetupKey.Previous).Step.Title);
     }
 
+    [Theory]
+    [InlineData(Drum.HiHat, Zone.Main, Opening.Closed, "(bow)")]
+    [InlineData(Drum.HiHat, Zone.Edge, Opening.Closed, "(edge)")]
+    [InlineData(Drum.HiHat, Zone.Main, Opening.Open, "(bow)")]
+    [InlineData(Drum.HiHat, Zone.Edge, Opening.Open, "(edge)")]
+    [InlineData(Drum.HiHatPedal, Zone.Main, Opening.None, "(pedal)")]
+    [InlineData(Drum.Crash, Zone.Main, Opening.None, "(bow)")]
+    [InlineData(Drum.Crash, Zone.Edge, Opening.None, "(edge)")]
+    [InlineData(Drum.Ride, Zone.Main, Opening.None, "(bow)")]
+    [InlineData(Drum.Ride, Zone.Edge, Opening.None, "(edge)")]
+    [InlineData(Drum.Ride, Zone.Bell, Opening.None, "(bell)")]
+    public void Зоны_тарелок_подписаны_как_на_модуле(Drum drum, Zone zone, Opening opening, string label)
+    {
+        var step = KitSetup.Steps.Single(step => step is AssignPad assign && assign.Pad == new Pad(drum, zone, opening));
+
+        Assert.EndsWith(label, step.Title);
+    }
+
     private static KitSetup At(string title)
     {
         var setup = KitSetup.Start(DrumKit.Empty);

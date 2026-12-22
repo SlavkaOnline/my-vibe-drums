@@ -53,6 +53,7 @@ public sealed record KitSetup(
     int Filtered,
     bool IsConnected)
 {
+    /// <summary>В скобках названия зон, как на экране модуля.</summary>
     public static ImmutableList<SetupStep> Steps { get; } =
     [
         new AssignPad(new(Drum.Kick), "Бочка", "ударьте педалью"),
@@ -65,16 +66,16 @@ public sealed record KitSetup(
         new AssignPad(new(Drum.FloorTom), "Напольный, центр", "ударьте в центр"),
         new AssignPad(new(Drum.FloorTom, Zone.Rim), "Напольный, обод", "ударьте по ободу"),
         new MeasurePedal("Ход педали", "нажмите и отпустите педаль несколько раз, затем держите нажатой и подтвердите"),
-        new AssignPad(new(Drum.HiHatPedal), "Хай-хэт педалью", "нажмите педаль без палочек"),
-        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Closed), "Хай-хэт закрытый", "держите педаль и ударьте по поверхности"),
-        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Closed), "Хай-хэт закрытый, край", "держите педаль и ударьте по краю"),
-        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Open), "Хай-хэт открытый", "отпустите педаль и ударьте по поверхности"),
-        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Open), "Хай-хэт открытый, край", "отпустите педаль и ударьте по краю"),
-        new AssignPad(new(Drum.Crash), "Крэш", "ударьте по поверхности"),
-        new AssignPad(new(Drum.Crash, Zone.Edge), "Крэш, край", "ударьте по краю"),
-        new AssignPad(new(Drum.Ride), "Райд", "ударьте по поверхности"),
-        new AssignPad(new(Drum.Ride, Zone.Edge), "Райд, край", "ударьте по краю"),
-        new AssignPad(new(Drum.Ride, Zone.Bell), "Райд, чашка", "ударьте по чашке"),
+        new AssignPad(new(Drum.HiHatPedal), "Хай-хэт педалью (pedal)", "нажмите педаль без палочек"),
+        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Closed), "Хай-хэт закрытый (bow)", "держите педаль и ударьте по поверхности"),
+        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Closed), "Хай-хэт закрытый, край (edge)", "держите педаль и ударьте по краю"),
+        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Open), "Хай-хэт открытый (bow)", "отпустите педаль и ударьте по поверхности"),
+        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Open), "Хай-хэт открытый, край (edge)", "отпустите педаль и ударьте по краю"),
+        new AssignPad(new(Drum.Crash), "Крэш (bow)", "ударьте по поверхности"),
+        new AssignPad(new(Drum.Crash, Zone.Edge), "Крэш, край (edge)", "ударьте по краю"),
+        new AssignPad(new(Drum.Ride), "Райд (bow)", "ударьте по поверхности"),
+        new AssignPad(new(Drum.Ride, Zone.Edge), "Райд, край (edge)", "ударьте по краю"),
+        new AssignPad(new(Drum.Ride, Zone.Bell), "Райд, чашка (bell)", "ударьте по чашке"),
     ];
 
     private static Listening FreshWalk { get; } = new(MonitorState.Empty, WalkThrough: true);
