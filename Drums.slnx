@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Drums.App/Drums.App.csproj" />
+    <Project Path="src/Drums.Core/Drums.Core.csproj" />
+    <Project Path="src/Drums.Infrastructure/Drums.Infrastructure.csproj" />
+    <Project Path="src/Drums.Tui/Drums.Tui.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Drums.IntegrationTests/Drums.IntegrationTests.csproj" />
+    <Project Path="tests/Drums.TestKit/Drums.TestKit.csproj" />
+    <Project Path="tests/Drums.UnitTests/Drums.UnitTests.csproj" />
+  </Folder>
+</Solution>

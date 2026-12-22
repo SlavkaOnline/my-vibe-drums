@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Drums.App/Drums.App.csproj" />
+    <PackageReference Include="Melanchall.DryWetMidi" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,183 @@
+using Drums.App;
+using Drums.Core;
+using Drums.Infrastructure;
+using Drums.Tui;
+using Spectre.Console;
+
+namespace Drums.IntegrationTests;
+
+public sealed class TerminalAppTests : IDisposable
+{
+    private readonly SharedScreen _screen = new();
+    private readonly ScriptedKeyboard _keyboard = new();
+    private readonly string _home = Directory.CreateTempSubdirectory("drums-test-").FullName;
+
+    public void Dispose() => Directory.Delete(_home, recursive: true);
+
+    [Fact]
+    public async Task Список_устройств_показывает_установку()
+    {
+        using var kit = new VirtualDrumKit();
+
+        Assert.Equal(0, await Run("devices"));
+        Assert.Contains(kit.Name, _screen.Text);
+    }
+
+    [Fact]
+    public async Task Монитор_показывает_удар_и_закрывается_при_отключении()
+    {
+        using var kit = new VirtualDrumKit();
+        var running = Run("monitor", kit.Name);
+
+        // Соединение открывается внутри команды, поэтому играем, пока удар не появится на экране.
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!_screen.Text.Contains("нота 38") && DateTime.UtcNow < deadline)
+        {
+            kit.Strike(38, 90);
+            await Task.Delay(20, TestContext.Current.CancellationToken);
+        }
+
+        await kit.UnplugAsync();
+
+        Assert.Equal(0, await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Contains("нота 38, сила 90, канал 10", _screen.Text);
+        Assert.Contains("устройство отключено", _screen.Text);
+    }
+
+    [Fact]
+    public async Task Неизвестное_устройство_даёт_понятную_ошибку()
+    {
+        Assert.Equal(1, await Run("monitor", "нет такого"));
+        Assert.Contains("Нет устройства с именем «нет такого»", _screen.Text);
+    }
+
+    [Theory]
+    [InlineData("click", "200")]
+    [InlineData("танцуй")]
+    public async Task Ошибка_в_команде_показывает_справку(params string[] args)
+    {
+        Assert.Equal(1, await Run(args));
+        Assert.Contains("drums devices", _screen.Text);
+    }
+
+    [Fact]
+    public async Task Настройка_сохраняет_только_подтверждённое_после_переигрывания()
+    {
+        using var kit = new VirtualDrumKit();
+        var running = Run("setup", kit.Name);
+
+        await Shows("Бочка: ударьте");
+        kit.Strike(99);
+        await Shows("нота 99");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("пока тихо", after: "нота 99");
+        kit.Strike(36);
+        await Shows("нота 36");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Малый, центр: ударьте");
+        kit.Strike(38);
+        await Shows("нота 38");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Малый, обод: ударьте");
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Проверка");
+        kit.Strike(38);
+        await Shows("распознано: Малый, центр");
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Сохранить");
+        _keyboard.Press(ConsoleKey.Enter);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        var saved = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.Equal(kit.Name, saved.Device);
+        Assert.Equal([new(36, new Pad(Drum.Kick)), new(38, new Pad(Drum.Snare))], saved.Kit.Pads);
+    }
+
+    [Fact]
+    public async Task Отказ_от_сохранения_не_создаёт_файл()
+    {
+        using var kit = new VirtualDrumKit();
+        var running = Run("setup", kit.Name);
+
+        await Shows("Бочка: ударьте");
+        kit.Strike(36);
+        await Shows("нота 36");
+        _keyboard.Press(ConsoleKey.Enter);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Сохранить");
+        _keyboard.Press(ConsoleKey.Backspace);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.IsType<SettingsMissing>(Settings.Load().Value);
+    }
+
+    [Fact]
+    public async Task Подтверждённое_можно_сохранить_после_обрыва_кабеля()
+    {
+        using var kit = new VirtualDrumKit();
+        var running = Run("setup", kit.Name);
+
+        await Shows("Бочка: ударьте");
+        kit.Strike(36);
+        await Shows("нота 36");
+        _keyboard.Press(ConsoleKey.Enter);
+        await kit.UnplugAsync();
+        await Shows("отключено");
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Сохранить");
+        _keyboard.Press(ConsoleKey.Enter);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.Single(Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings.Kit.Pads);
+    }
+
+    [Fact]
+    public async Task Испорченные_настройки_не_перезаписываются()
+    {
+        var path = Path.Combine(_home, "settings.json");
+        await File.WriteAllTextAsync(path, "{ сломано", TestContext.Current.CancellationToken);
+
+        Assert.Equal(1, await Run("setup"));
+
+        Assert.Contains("settings.json", _screen.Text);
+        Assert.Equal("{ сломано", await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken));
+    }
+
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
+
+    private JsonSettingsStore Settings => new(_home);
+
+    /// <summary>Ждёт, пока текст появится на экране, при необходимости после другого текста.</summary>
+    private async Task Shows(string text, string? after = null)
+    {
+        var deadline = DateTime.UtcNow + Patience;
+        while (DateTime.UtcNow < deadline)
+        {
+            var screen = _screen.Text;
+            var from = after is null ? 0 : screen.LastIndexOf(after, StringComparison.Ordinal);
+            if (from >= 0 && screen.IndexOf(text, from, StringComparison.Ordinal) >= 0)
+            {
+                return;
+            }
+
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Fail($"На экране не появилось «{text}». Последнее: {_screen.Text[^Math.Min(1500, _screen.Text.Length)..]}");
+    }
+
+    private Task<int> Run(params string[] args)
+    {
+        var console = AnsiConsole.Create(new AnsiConsoleSettings
+        {
+            Ansi = AnsiSupport.No,
+            Interactive = InteractionSupport.No,
+            Out = new AnsiConsoleOutput(_screen),
+        });
+        console.Profile.Width = 200;
+        var app = new TerminalApp(console, new MidiDrumInputs(new StopwatchClock()), new MidiModuleSound(), Settings, _keyboard);
+        return app.RunAsync(CliCommand.Parse(args));
+    }
+}
