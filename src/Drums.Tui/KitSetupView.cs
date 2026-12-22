@@ -23,15 +23,17 @@ public static class KitSetupView
     {
         var table = new Table().NoBorder().HideHeaders().AddColumns("", "");
         var half = (KitSetup.Steps.Count + 1) / 2;
+        var left = KitSetup.Steps.Take(half).Max(step => step.Title.Length) + 2;
+        var right = KitSetup.Steps.Skip(half).Max(step => step.Title.Length) + 2;
         for (var row = 0; row < half; row++)
         {
-            table.AddRow(Zone(setup, row), row + half < KitSetup.Steps.Count ? Zone(setup, row + half) : "");
+            table.AddRow(Zone(setup, row, left), row + half < KitSetup.Steps.Count ? Zone(setup, row + half, right) : "");
         }
 
         return table;
     }
 
-    private static string Zone(KitSetup setup, int index)
+    private static string Zone(KitSetup setup, int index, int width)
     {
         var step = KitSetup.Steps[index];
         var value = step switch
@@ -39,7 +41,7 @@ public static class KitSetupView
             AssignPad assign => Notes(setup.Kit, assign.Pad),
             MeasurePedal => setup.Kit.Pedal is { } pedal ? $"[green]{pedal.Closed}-{pedal.Open}[/]" : "[grey]-[/]",
         };
-        var title = step.Title.PadRight(24);
+        var title = step.Title.PadRight(width);
         return index == setup.Selected ? $"[bold yellow]> {title}[/]{value}" : $"  {title}{value}";
     }
 
