@@ -1,0 +1,11 @@
+title: Бит с шестнадцатыми на хай-хэте
+id: 07-sixteenth-hat
+tempo: 60
+time: 4/4
+grid: 16
+origin: starter
+
+[1-4]
+HH | xxxx xxxx xxxx xxxx |
+SD | ---- x--- ---- x--- |
+BD | x--- ---- x--- ---- |

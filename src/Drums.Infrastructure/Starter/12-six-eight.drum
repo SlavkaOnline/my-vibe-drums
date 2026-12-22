@@ -1,0 +1,11 @@
+title: Бит на шесть восьмых
+id: 12-six-eight
+tempo: 75
+time: 6/8
+grid: 8
+origin: starter
+
+[1-4]
+HH | xxx xxx |
+SD | --- x-- |
+BD | x-- --- |

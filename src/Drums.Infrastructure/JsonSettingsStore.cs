@@ -59,6 +59,11 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
             return $"нота {repeated.Key} назначена дважды";
         }
 
+        if (file.Filter is { } filter && (filter.MinVelocity is < 0 or > 127 || filter.RetriggerMs is < 0 or > 1000))
+        {
+            return "фильтр: сила от 0 до 127, интервал от 0 до 1000 мс";
+        }
+
         return file.Pedal is { } pedal && pedal.Closed == pedal.Open
             ? "у педали совпадают закрытое и открытое положения"
             : null;
@@ -69,7 +74,8 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         new DrumKit(
             (file.Pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
             file.Pedal),
-        file.Click);
+        file.Click,
+        file.Filter ?? FilterSettings.Default);
 
     private static SettingsFile ToFile(AppSettings settings) => new()
     {
@@ -77,6 +83,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         Pads = [.. settings.Kit.Pads.Select(entry => new PadLine(entry.Key, entry.Value.Drum, entry.Value.Zone, entry.Value.Opening))],
         Pedal = settings.Kit.Pedal,
         Click = settings.Click,
+        Filter = settings.Filter,
     };
 
     private sealed record SettingsFile
@@ -88,6 +95,8 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         public PedalRange? Pedal { get; init; }
 
         public ModuleNote? Click { get; init; }
+
+        public FilterSettings? Filter { get; init; }
     }
 
     private sealed record PadLine(int Note, Drum Drum, Zone Zone = Zone.Main, Opening Opening = Opening.None);

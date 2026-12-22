@@ -2,6 +2,8 @@ namespace Drums.Tui;
 
 public sealed record OpenMenu;
 
+public sealed record ShowLessons;
+
 public sealed record ShowDevices;
 
 public sealed record WatchMidi(string? Device);
@@ -12,12 +14,13 @@ public sealed record PlayNote(int Note, string? Device);
 
 public sealed record ShowHelp(string? Problem);
 
-public union CliCommand(OpenMenu, ShowDevices, WatchMidi, SetUpKit, PlayNote, ShowHelp)
+public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit, PlayNote, ShowHelp)
 {
     public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
     {
         [] => new OpenMenu(),
         ["help" or "--help" or "-h"] => new ShowHelp(null),
+        ["lessons"] => new ShowLessons(),
         ["devices"] => new ShowDevices(),
         ["monitor"] => new WatchMidi(null),
         ["monitor", var device] => new WatchMidi(device),

@@ -1,0 +1,16 @@
+title: Брейк на малом
+id: 09-snare-fill
+tempo: 65
+time: 4/4
+grid: 16
+origin: starter
+
+[1-3]
+HH | x-x- x-x- x-x- x-x- |
+SD | ---- x--- ---- x--- |
+BD | x--- ---- x--- ---- |
+
+[4]
+HH | x-x- x-x- ---- ---- |
+SD | ---- x--- xxxx xxxx |
+BD | x--- ---- x--- x--- |

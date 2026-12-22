@@ -1,0 +1,11 @@
+title: Первый бит, четверти
+id: 02-quarter-beat
+tempo: 70
+time: 4/4
+grid: 8
+origin: starter
+
+[1-4]
+HH | x-x- x-x- |
+SD | --x- --x- |
+BD | x--- x--- |

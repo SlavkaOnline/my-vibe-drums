@@ -19,17 +19,27 @@ public sealed class JsonSettingsStoreTests : IDisposable
             .Assign(new Pad(Drum.Snare, Zone.Rim), [40, 37])
             .Assign(new Pad(Drum.HiHat, Zone.Edge, Opening.Open), [26]) with { Pedal = new PedalRange(4, 127, 0, 0.3) };
 
-        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110)));
+        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45)));
 
         var loaded = Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings;
         Assert.Equal("NUX", loaded.Device);
         Assert.Equal(kit.Pads, loaded.Kit.Pads);
         Assert.Equal(kit.Pedal, loaded.Kit.Pedal);
         Assert.Equal(new ModuleNote(10, 76, 110), loaded.Click);
+        Assert.Equal(new FilterSettings(12, 45), loaded.Filter);
         Assert.Equal([FilePath], Directory.GetFiles(_home));
     }
 
+    [Fact]
+    public void Файл_без_фильтра_получает_значения_по_умолчанию()
+    {
+        File.WriteAllText(FilePath, "{ }");
+
+        Assert.Equal(FilterSettings.Default, Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings.Filter);
+    }
+
     [Theory]
+    [InlineData("""{ "filter": { "minVelocity": 5, "retriggerMs": -1 } }""", "фильтр")]
     [InlineData("{", "")]
     [InlineData("""{ "pads": [ { "note": 38, "drum": "Snare" }, { "note": 38, "drum": "Kick" } ] }""", "38")]
     [InlineData("""{ "pads": [ { "note": 300, "drum": "Snare" } ] }""", "300")]

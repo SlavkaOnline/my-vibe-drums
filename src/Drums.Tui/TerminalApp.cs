@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Drums.App;
+using Drums.Core;
 using Spectre.Console;
 
 namespace Drums.Tui;
@@ -9,7 +10,8 @@ public sealed class TerminalApp(
     IDrumInputs inputs,
     IModuleSound sound,
     ISettingsStore settingsStore,
-    IKeyboard keyboard)
+    IKeyboard keyboard,
+    ILessonLibrary library)
 {
     private const int Success = 0;
     private const int Failure = 1;
@@ -21,6 +23,7 @@ public sealed class TerminalApp(
     public async Task<int> RunAsync(CliCommand command) => command switch
     {
         OpenMenu => await WithSettings(_ => MenuAsync()),
+        ShowLessons => Lessons(),
         ShowDevices => Devices(),
         WatchMidi watch => await WithSettings(settings => WithInput(watch.Device, settings, MonitorAsync)),
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
@@ -37,16 +40,24 @@ public sealed class TerminalApp(
 
     private async Task<int> MenuAsync()
     {
+        const string lessons = "Уроки";
         const string setup = "Настройка установки";
         const string monitor = "Монитор MIDI";
         const string click = "Проверка клика через модуль";
+        const string filter = "Фильтр ложных ударов";
         const string exit = "Выход";
 
         while (true)
         {
-            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(setup, monitor, click, exit));
+            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, setup, filter, monitor, click, exit));
             switch (choice)
             {
+                case lessons:
+                    await RunAsync(new ShowLessons());
+                    break;
+                case filter:
+                    await WithSettings(settings => Task.FromResult(SetUpFilter(settings)));
+                    break;
                 case setup:
                     await RunAsync(new SetUpKit(null));
                     break;
@@ -61,6 +72,27 @@ public sealed class TerminalApp(
             }
         }
     }
+
+    private int Lessons()
+    {
+        console.Write(LessonListView.Render(library.Load()));
+        return Success;
+    }
+
+    private int SetUpFilter(AppSettings settings)
+    {
+        console.MarkupLine("Ноль выключает порог. Сколько отсеяно, видно на экране проверки в настройке установки.");
+        var velocity = Ask("Не учитывать удары слабее (0-127)", settings.Filter.MinVelocity, 127);
+        var retrigger = Ask("Не учитывать повтор той же зоны раньше, мс (0-1000)", settings.Filter.RetriggerMs, 1000);
+        settingsStore.Save(settings with { Filter = new FilterSettings(velocity, retrigger) });
+        return Success;
+    }
+
+    private int Ask(string question, int current, int max) =>
+        console.Prompt(new TextPrompt<int>(question)
+            .DefaultValue(current)
+            .ValidationErrorMessage("[red]Нужно целое число[/]")
+            .Validate(value => value >= 0 && value <= max, $"[red]Нужно число от 0 до {max}[/]"));
 
     private int Devices()
     {
@@ -84,6 +116,7 @@ public sealed class TerminalApp(
 
         console.WriteLine("""
             drums                             меню
+            drums lessons                     список уроков и ошибки в файлах
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств
@@ -185,7 +218,7 @@ public sealed class TerminalApp(
 
     private async Task<int> SetUpAsync(IDrumInput input, AppSettings settings)
     {
-        var setup = KitSetup.Start(settings.Kit);
+        var setup = KitSetup.Start(settings.Kit, settings.Filter);
         var closed = await console.Live(KitSetupView.Render(input.Port, setup)).StartAsync(async live =>
         {
             live.Refresh();

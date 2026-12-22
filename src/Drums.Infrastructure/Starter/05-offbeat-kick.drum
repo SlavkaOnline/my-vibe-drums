@@ -1,0 +1,11 @@
+title: Бочка между долями
+id: 05-offbeat-kick
+tempo: 65
+time: 4/4
+grid: 8
+origin: starter
+
+[1-4]
+HH | xxxx xxxx |
+SD | --x- --x- |
+BD | x--x -x-- |

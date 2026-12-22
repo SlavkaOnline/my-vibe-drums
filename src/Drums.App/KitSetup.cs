@@ -49,6 +49,8 @@ public sealed record KitSetup(
     SetupStage Stage,
     int? PedalNow,
     Recognition? LastHit,
+    HitFilter Filter,
+    int Filtered,
     bool IsConnected)
 {
     public static ImmutableList<SetupStep> Steps { get; } =
@@ -78,8 +80,8 @@ public sealed record KitSetup(
     private static Listening FreshWalk { get; } = new(MonitorState.Empty, WalkThrough: true);
 
     /// <summary>Пустая установка настраивается подряд, настроенная открывается списком.</summary>
-    public static KitSetup Start(DrumKit kit) =>
-        new(kit, kit, 0, kit.IsEmpty ? FreshWalk : new Reviewing(), null, null, IsConnected: true);
+    public static KitSetup Start(DrumKit kit, FilterSettings? filter = null) =>
+        new(kit, kit, 0, kit.IsEmpty ? FreshWalk : new Reviewing(), null, null, HitFilter.Start(filter ?? FilterSettings.Default), 0, IsConnected: true);
 
     public SetupStep Step => Steps[Selected];
 
@@ -89,15 +91,26 @@ public sealed record KitSetup(
     {
         var next = signal switch
         {
-            NoteStruck hit => this with { LastHit = Kit.Recognize(hit.Note, PedalNow) },
+            NoteStruck hit when Stage is Reviewing => Check(hit),
             ControlMoved move when Kit.Pedal is null || Kit.Pedal.Controller == move.Controller => this with { PedalNow = move.Value },
             DeviceLost => this with { IsConnected = false },
-            ControlMoved or PadPressed or OtherMidi => this,
+            NoteStruck or ControlMoved or PadPressed or OtherMidi => this,
         };
 
         return Stage is Listening listening
             ? next with { Stage = listening with { Heard = listening.Heard.Apply(signal) } }
             : next;
+    }
+
+    private KitSetup Check(NoteStruck hit)
+    {
+        var recognized = Kit.Recognize(hit.Note, PedalNow);
+        var (filter, verdict) = Filter.Check(hit, recognized);
+        return verdict switch
+        {
+            HitPassed => this with { Filter = filter, LastHit = recognized },
+            HitTooQuiet or HitRepeated => this with { Filter = filter, Filtered = Filtered + 1 },
+        };
     }
 
     public KitSetup Press(SetupKey key) => Stage switch

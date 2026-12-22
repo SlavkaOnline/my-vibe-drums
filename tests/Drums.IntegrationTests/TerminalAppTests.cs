@@ -134,6 +134,20 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Библиотека_показывает_уроки_и_причины_ошибок()
+    {
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(lessons, "a.drum"), "title: Мой бит\ntempo: 90\ntime: 3/4\n[1]", TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(lessons, "b.drum"), "title: Б\ntempo: 1\ntime: 4/4\n[1]", TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, await Run("lessons"));
+
+        var row = Assert.Single(_screen.Text.Split('\n'), line => line.Contains("Мой бит"));
+        Assert.Matches("90.*3/4.*свой.*не сыгран", row);
+        Assert.Contains("b.drum, строка 2: темп должен быть от 30 до 240", _screen.Text);
+    }
+
+    [Fact]
     public async Task Испорченные_настройки_не_перезаписываются()
     {
         var path = Path.Combine(_home, "settings.json");
@@ -177,7 +191,7 @@ public sealed class TerminalAppTests : IDisposable
             Out = new AnsiConsoleOutput(_screen),
         });
         console.Profile.Width = 200;
-        var app = new TerminalApp(console, new MidiDrumInputs(new StopwatchClock()), new MidiModuleSound(), Settings, _keyboard);
+        var app = new TerminalApp(console, new MidiDrumInputs(new StopwatchClock()), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home));
         return app.RunAsync(CliCommand.Parse(args));
     }
 }

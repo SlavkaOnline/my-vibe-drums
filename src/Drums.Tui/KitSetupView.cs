@@ -74,6 +74,7 @@ public static class KitSetupView
         [
             "[bold]Проверка[/]: бейте по любым зонам и сверяйте с тем, что распознано",
             Recognized(setup.LastHit),
+            $"[grey]отсеяно фильтром: {setup.Filtered}[/]",
             "[grey]стрелки вверх и вниз - выбрать зону, Enter - настроить её заново[/]",
             "[grey]Backspace - очистить зону, Esc - закончить[/]",
         ],
