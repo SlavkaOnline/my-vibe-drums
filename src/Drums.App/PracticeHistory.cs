@@ -13,6 +13,9 @@ public sealed record PracticeRecord(
     bool IsComplete,
     ImmutableList<PassResult> Passes);
 
+/// <summary>Что играли. Разбор с ожиданием ноты в удачность и ритм не входит.</summary>
+public enum PracticeKind { Whole, Loop, Wait }
+
 /// <summary>Строка истории.</summary>
 /// <param name="ContentHash">Версия нот. Результаты разных версий не сравниваются.</param>
 /// <param name="FromBar">Первый сыгранный такт с единицы.</param>
@@ -22,7 +25,7 @@ public sealed record PastPractice(
     string LessonId,
     string Title,
     string ContentHash,
-    bool IsLoop,
+    PracticeKind Kind,
     int FromBar,
     int ToBar,
     bool IsComplete,
@@ -34,20 +37,21 @@ public sealed record PastPractice(
     int Perfect,
     int Extras)
 {
-    public double? SuccessPercent => ScoreSummary.Success(Hits, Notes, Extras);
+    public double? SuccessPercent => Kind is PracticeKind.Wait ? null : ScoreSummary.Success(Hits, Notes, Extras);
 
-    public double? RhythmPercent => ScoreSummary.Rhythm(Perfect, Hits);
+    public double? RhythmPercent => Kind is PracticeKind.Wait ? null : ScoreSummary.Rhythm(Perfect, Hits);
 
     public static PastPractice Of(PracticeRecord record)
     {
         var summary = ScoreSummary.Of([.. record.Passes.Select(pass => pass.Score)]);
-        var (isLoop, from, to) = record.Mode switch
+        var (kind, from, to) = record.Mode switch
         {
-            LoopedBars loop => (true, loop.FirstBar + 1, loop.EndBar),
-            WholeLesson => (false, 1, record.Lesson.Bars.Count),
+            LoopedBars loop => (PracticeKind.Loop, loop.FirstBar + 1, loop.EndBar),
+            WaitForNotes wait => (PracticeKind.Wait, wait.FirstBar + 1, wait.EndBar),
+            WholeLesson => (PracticeKind.Whole, 1, record.Lesson.Bars.Count),
         };
         return new PastPractice(
-            record.At, record.Lesson.Id, record.Lesson.Title, record.Lesson.ContentHash(), isLoop, from, to, record.IsComplete,
+            record.At, record.Lesson.Id, record.Lesson.Title, record.Lesson.ContentHash(), kind, from, to, record.IsComplete,
             record.Passes.Count, record.Passes.Min(pass => pass.Tempo), record.Passes.Max(pass => pass.Tempo),
             summary.Notes, summary.Hits, summary.Perfect, summary.Extras);
     }

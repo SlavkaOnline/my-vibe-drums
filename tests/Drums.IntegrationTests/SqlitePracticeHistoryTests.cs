@@ -41,6 +41,17 @@ public sealed class SqlitePracticeHistoryTests : IDisposable
     }
 
     [Fact]
+    public void Waiting_practice_is_stored_without_success_and_rhythm()
+    {
+        var record = Record(Evening, "a", hits: 2) with { Mode = new WaitForNotes(0, 1, 1) };
+        Save(record);
+
+        var past = Assert.Single(Load());
+        Assert.Equal(PastPractice.Of(record), past);
+        Assert.Equal((PracticeKind.Wait, null, null), (past.Kind, past.SuccessPercent, past.RhythmPercent));
+    }
+
+    [Fact]
     public void Interrupted_save_leaves_no_trace()
     {
         Save(Record(Evening, "a", hits: 2));

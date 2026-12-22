@@ -255,6 +255,21 @@ public sealed class PracticeSessionTests
         Assert.Equal((1, 1), (session.Snapshot.Passes[1].Summary.Notes, session.Snapshot.Passes[1].Summary.Hits));
     }
 
+    [Fact]
+    public void Muted_bars_are_still_judged_and_the_click_returns_on_the_beat()
+    {
+        var session = Start(mode: new LoopedBars(1, 2, 4, null), muting: new Muting(Audible: 1, Silent: 1));
+        var start = NoteAt(session, 4);
+        Strike(session, start, [.. Enumerable.Range(0, 8).Select(beat => beat * 1000.0)]);
+        Strike(session, start, [.. Enumerable.Range(8, 8).Select(beat => beat * 1000.0)]);
+        Until(session, start + Ms(15500));
+
+        Assert.Equal([100, 100, 100, 100], session.Snapshot.Passes.Select(pass => pass.Summary.SuccessPercent));
+        Assert.Equal(
+            [-4000, -3000, -2000, -1000, 0, 1000, 2000, 3000, 8000, 9000, 10000, 11000],
+            _clicks.Clicks.Select(click => Math.Round((click.At - start).TotalMilliseconds)));
+    }
+
     private void Strike(PracticeSession session, TimeSpan start, double[] at)
     {
         foreach (var ms in at)
@@ -269,12 +284,12 @@ public sealed class PracticeSessionTests
     /// <summary>Повторяет второй такт из двух.</summary>
     private PracticeSession Loop(int passes, TempoRamp? ramp = null) => Start(mode: new LoopedBars(1, 2, passes, ramp));
 
-    private PracticeSession Start(ClickTarget? target = null, int latencyMs = 0, PracticeMode? mode = null)
+    private PracticeSession Start(ClickTarget? target = null, int latencyMs = 0, PracticeMode? mode = null, Muting? muting = null)
     {
         var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse(
             "title: Т\ntempo: 60\ntime: 4/4\n[1-2]\nSD | x--- x--- x--- x--- |", "t").Value).Lesson;
         return new PracticeSession(_clock, _input, new EchoTracker(_clicks, target ?? new AudioClick("звук")), lesson, new PracticeOptions(
-            60, HitWindows.Of(HitLevel.Beginner), MetronomeSettings.Default, Ms(latencyMs), Kit, FilterSettings.Default)
+            60, HitWindows.Of(HitLevel.Beginner), MetronomeSettings.Default, Ms(latencyMs), Kit, FilterSettings.Default, muting)
         {
             Mode = mode ?? new WholeLesson(),
         });

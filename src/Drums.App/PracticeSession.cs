@@ -39,10 +39,32 @@ public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage St
 
     /// <summary>Оценённые проходы по порядку. Обычное прохождение - один проход.</summary>
     public ImmutableList<PassResult> Passes { get; init; } = [];
+
+    /// <summary>Что сыграть, чтобы ползунок пошёл дальше. Только при ожидании ноты.</summary>
+    public ImmutableList<Pad> Awaited { get; init; } = [];
+
+    /// <summary>В этом такте клик молчит.</summary>
+    public bool IsMuted { get; init; }
 }
 
-/// <summary>Ведёт прохождение урока. Интерфейс даёт команды и берёт <see cref="Snapshot"/>, когда ему удобно.</summary>
-public sealed class PracticeSession
+/// <summary>Прохождение урока в одном из режимов.</summary>
+public interface IPracticeSession
+{
+    PracticeSnapshot Snapshot { get; }
+
+    void Pause();
+
+    /// <param name="input">Новое соединение, если прежнее оборвалось.</param>
+    void Resume(IDrumInput? input = null);
+
+    void Stop();
+
+    /// <summary>Идёт, пока урок не закончен или не отменён.</summary>
+    Task RunAsync(CancellationToken cancellation);
+}
+
+/// <summary>Ведёт прохождение урока под метроном. Интерфейс даёт команды и берёт <see cref="Snapshot"/>, когда ему удобно.</summary>
+public sealed class PracticeSession : IPracticeSession
 {
     // Удар доходит до приложения не мгновенно, поэтому нота закрывается чуть позже своего окна.
     private static readonly TimeSpan Delivery = TimeSpan.FromMilliseconds(20);
@@ -85,6 +107,7 @@ public sealed class PracticeSession
         {
             LoopedBars loop => loop,
             WholeLesson => new LoopedBars(0, lesson.Bars.Count, Passes: 1, Ramp: null),
+            WaitForNotes => throw new ArgumentException("Waiting mode is run by WaitingSession", nameof(options)),
         };
         _passBars = _loop.EndBar - _loop.FirstBar;
         _firstBar = _loop.FirstBar;
@@ -114,12 +137,15 @@ public sealed class PracticeSession
                 {
                     Pass = pass,
                     Passes = _passes,
+                    IsMuted = _stage is PlayingLesson && Muting?.Mutes((int)(tick / BarTicks)) is true,
                 };
             }
         }
     }
 
     private bool IsRunning => _stage is CountingIn or PlayingLesson;
+
+    private Muting? Muting => _options.Muting is { } muting ? muting with { FirstBar = _loop.FirstBar } : null;
 
     private int BarTicks => _lesson.Time.BarTicks;
 
@@ -420,7 +446,7 @@ public sealed class PracticeSession
     private Timeline CountInTo(int bar)
     {
         var click = _options.Click;
-        var track = new ClickTrack(_lesson.Time, click.Division, click.Accent, click.CountInBars, _options.Muting, bar, EndBar);
+        var track = new ClickTrack(_lesson.Time, click.Division, click.Accent, click.CountInBars, Muting, bar, EndBar);
         return _metronome.Start(track, FirstTick >= _tempoFrom ? _tempo : _tempoBefore, click.Volume);
     }
 }

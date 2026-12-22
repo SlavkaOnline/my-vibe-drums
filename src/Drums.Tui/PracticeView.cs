@@ -61,6 +61,11 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
     private string Header(PracticeState state)
     {
         var plan = state.Plan;
+        if (plan.Waits)
+        {
+            return $"ожидание ноты, без ритма и клика{(plan.IsLoop ? $"  повтор {plan.FromBar}-{plan.ToBar}" : "")}";
+        }
+
         var tempo = state is { IsActive: true, Run: { } run } ? run.Tempo : plan.Tempo;
         var head = $"темп {tempo} ({100.0 * tempo / lesson.Tempo:F0}%)  уровень: {Level(plan.Level)}  ";
         if (!plan.IsLoop)
@@ -89,12 +94,12 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         const int drumsColumn = 38;
         var report = outcome.Report;
         var y = HeaderRows + 1;
-        foreach (var line in Wrap(plan.IsLoop ? LoopSummary(run.Passes) : Summary(report.Summary), canvas.Width))
+        foreach (var line in Wrap(plan.Waits ? WaitSummary(report) : plan.IsLoop ? LoopSummary(run.Passes) : Summary(report.Summary), canvas.Width))
         {
             canvas.Write(0, y++, line, Tone.Strong);
         }
 
-        foreach (var line in Wrap(Mistakes(report.Mistakes), canvas.Width))
+        foreach (var line in plan.Waits ? [] : Wrap(Mistakes(report.Mistakes), canvas.Width))
         {
             canvas.Write(0, y++, line);
         }
@@ -127,7 +132,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             canvas.Write(0, canvas.Height - 2, $"Слабее всего такт {worst + 1}. Enter - повторить его отдельно", Tone.Warning);
         }
 
-        canvas.Write(0, canvas.Height - 1, "пробел - ещё раз, ←→ темп, ↑↓ уровень, Esc - к нотам", Tone.Dim);
+        canvas.Write(0, canvas.Height - 1, plan.Waits ? "пробел - ещё раз, Esc - к нотам" : "пробел - ещё раз, ←→ темп, ↑↓ уровень, Esc - к нотам", Tone.Dim);
     }
 
     private static void DrawPlace(CellCanvas canvas, int x, int y, string name, PlaceReport place, bool isWorst)
@@ -139,6 +144,9 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         canvas.Write(x + 10, y, $"{new string('#', filled)}{new string('.', barLength - filled)} {place.Percent,3:F0}%", tone);
         canvas.Write(x + 26, y, place.Mistakes == 0 ? "" : $"ошибок {place.Mistakes}", Tone.Dim);
     }
+
+    private static string WaitSummary(PracticeReport report) =>
+        $"Разбор закончен. Неверных ударов: {report.Mistakes.Extras}, верных нот: {report.Summary.Hits}";
 
     private static string Mistakes(MistakeCounts counts)
     {
@@ -166,6 +174,10 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         PlanField.MaxTempo => ("    не выше", $"{plan.MaxTempo}"),
         PlanField.Percent => ("    удачный проход - от", $"{plan.Growth.Percent}%"),
         PlanField.InRow => ("    менять после, проходов подряд", $"{plan.Growth.InRow}"),
+        PlanField.Mutes => ("Такты без клика", YesNo(plan.Mutes)),
+        PlanField.Audible => ("  тактов с кликом", $"{plan.AudibleBars}"),
+        PlanField.Silent => ("  тактов без клика", $"{plan.SilentBars}"),
+        PlanField.Wait => ("Ждать верного удара, без ритма", YesNo(plan.Waits)),
         _ => throw new ArgumentOutOfRangeException(nameof(field)),
     };
 
@@ -190,11 +202,14 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
     {
         null => ("готов", Tone.Dim),
         CountingIn => ($"отсчёт: {BeatsLeft(state.Run!)}", Tone.Warning),
-        PlayingLesson when state.Plan.IsLoop => ($"проход {state.Run!.Pass + 1}{(state.Plan.Passes == 0 ? "" : $" из {state.Plan.Passes}")}, такт {(int)(state.Run.Tick / lesson.Time.BarTicks) + 1}", Tone.Good),
-        PlayingLesson => ($"такт {Math.Min(lesson.Bars.Count, (int)(state.Run!.Tick / lesson.Time.BarTicks) + 1)} из {lesson.Bars.Count}", Tone.Good),
+        PlayingLesson when !state.Run!.Awaited.IsEmpty => ($"жду: {string.Join(", ", state.Run.Awaited.Select(Name))}", Tone.Good),
+        PlayingLesson when state.Plan.IsLoop => ($"проход {state.Run!.Pass + 1}{(state.Plan.Passes == 0 ? "" : $" из {state.Plan.Passes}")}, такт {(int)(state.Run.Tick / lesson.Time.BarTicks) + 1}{Muted(state)}", Tone.Good),
+        PlayingLesson => ($"такт {Math.Min(lesson.Bars.Count, (int)(state.Run!.Tick / lesson.Time.BarTicks) + 1)} из {lesson.Bars.Count}{Muted(state)}", Tone.Good),
         Paused paused => (paused.Problem is null ? "пауза" : "остановлено", Tone.Warning),
         Finished finished => (finished.Complete ? "сыграно" : "остановлено раньше конца", Tone.Strong),
     };
+
+    private static string Muted(PracticeState state) => state.Run is { IsMuted: true } ? ", без клика" : "";
 
     private int BeatsLeft(PracticeSnapshot run) =>
         Math.Max(1, (int)Math.Ceiling((run.StartTick - run.Tick) * lesson.Time.Unit / Lesson.TicksPerWhole));
@@ -210,12 +225,17 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         {
             return state.NotSetUp.IsEmpty
                 ? ("", Tone.Normal)
-                : ($"Не настроены: {string.Join(", ", state.NotSetUp.Select(DrumNames.Short))}. Эти ноты будут считаться пропущенными.", Tone.Warning);
+                : ($"Не настроены: {string.Join(", ", state.NotSetUp.Select(DrumNames.Short))}. {(state.Plan.Waits ? "Их ноты не ожидаются." : "Эти ноты будут считаться пропущенными.")}", Tone.Warning);
         }
 
         if (run.Stage is Finished)
         {
-            return (state.Plan.IsLoop ? LoopSummary(run.Passes) : Summary(ScoreSummary.Of(run.Score)), Tone.Strong);
+            return (state.Plan.Waits ? "Разбор закончен" : state.Plan.IsLoop ? LoopSummary(run.Passes) : Summary(ScoreSummary.Of(run.Score)), Tone.Strong);
+        }
+
+        if (state.Plan.Waits)
+        {
+            return (run.Score.Extras is [var wrong, ..] ? $"Не тот барабан: {Name(wrong.Pad)}" : LastMistake(run.Score), Tone.Bad);
         }
 
         return LastMistake(run.Score) is { Length: > 0 } mistake ? (mistake, Tone.Bad)
@@ -289,6 +309,12 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         };
     }
 
+    private static string Name(Pad pad)
+    {
+        var zone = pad.Zone switch { Zone.Rim => " (обод)", Zone.Edge => " (край)", _ => "" };
+        return $"{DrumNames.Short(pad.Drum)}{(pad.Opening is Opening.Open ? " открытый" : "")}{zone}";
+    }
+
     private static string Name(Recognition pad) => pad switch
     {
         KnownPad known => DrumNames.Short(known.Pad.Drum),
@@ -302,6 +328,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
     {
         CountingIn or PlayingLesson => "пробел - пауза, Tab - подписи, Esc - закончить",
         Paused => "пробел - продолжить, Tab - подписи, Esc - закончить",
+        Finished or null when state.Plan.Waits => "пробел - начать, Enter - настройки, Esc - выйти",
         Finished => "пробел - ещё раз, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
         null => "пробел - начать, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
     };
