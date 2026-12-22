@@ -120,6 +120,7 @@ public sealed record KitSetup(
         {
             SetupKey.Confirm => Accept(replace.Notes, replace.Before),
             SetupKey.Replay or SetupKey.Leave => Listen(replace.Before.WalkThrough),
+            SetupKey.Next or SetupKey.Previous => WhileListening(replace.Before, key),
             _ => this,
         },
         Reviewing => WhileReviewing(key),

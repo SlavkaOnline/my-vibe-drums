@@ -94,6 +94,31 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Ошибочно_подтверждённую_зону_можно_исправить_вернувшись_назад()
+    {
+        using var kit = new VirtualDrumKit();
+        var running = Run("setup", kit.Name);
+
+        await Shows("Бочка: ударьте");
+        kit.Strike(99);
+        await Shows("нота 99");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Малый, центр: ударьте");
+        _keyboard.Press(ConsoleKey.Backspace);
+        await Shows("Сейчас назначено: нота 99", after: "Малый, центр: ударьте");
+        kit.Strike(36);
+        await Shows("Слышу: нота 36");
+        _keyboard.Press(ConsoleKey.Enter);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Сохранить");
+        _keyboard.Press(ConsoleKey.Enter);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.Equal([new(36, new Pad(Drum.Kick))], Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings.Kit.Pads);
+    }
+
+    [Fact]
     public async Task Отказ_от_сохранения_не_создаёт_файл()
     {
         using var kit = new VirtualDrumKit();
@@ -106,7 +131,7 @@ public sealed class TerminalAppTests : IDisposable
         _keyboard.Press(ConsoleKey.Escape);
         _keyboard.Press(ConsoleKey.Escape);
         await Shows("Сохранить");
-        _keyboard.Press(ConsoleKey.Backspace);
+        _keyboard.Press(ConsoleKey.D0);
 
         Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
         Assert.IsType<SettingsMissing>(Settings.Load().Value);

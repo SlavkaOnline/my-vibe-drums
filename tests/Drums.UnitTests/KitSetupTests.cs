@@ -121,6 +121,38 @@ public sealed class KitSetupTests
         Assert.Equal([new(42, HatClosed)], kit.Pads);
     }
 
+    [Fact]
+    public void Ошибочное_назначение_исправляется_возвратом_назад()
+    {
+        var wrong = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 41).Press(SetupKey.Confirm);
+
+        var back = wrong.Press(SetupKey.Previous);
+        var corrected = Hit(back, 38).Press(SetupKey.Confirm);
+
+        Assert.Equal("Малый, центр", back.Step.Title);
+        Assert.Equal(wrong.Kit.Pads, back.Kit.Pads);
+        Assert.Equal([new(36, new Pad(Drum.Kick)), new(38, new Pad(Drum.Snare))], corrected.Kit.Pads);
+        Assert.Equal("Малый, обод", corrected.Step.Title);
+    }
+
+    [Fact]
+    public void Назад_можно_вернуться_и_от_вопроса_о_занятой_ноте()
+    {
+        var asked = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 36).Press(SetupKey.Confirm);
+
+        var back = asked.Press(SetupKey.Previous);
+
+        Assert.Equal("Бочка", back.Step.Title);
+        Assert.IsType<Listening>(back.Stage.Value);
+        Assert.Equal([new(36, new Pad(Drum.Kick))], back.Kit.Pads);
+    }
+
+    [Fact]
+    public void От_первой_зоны_назад_идти_некуда()
+    {
+        Assert.Equal("Бочка", KitSetup.Start(DrumKit.Empty).Press(SetupKey.Previous).Step.Title);
+    }
+
     private static KitSetup At(string title)
     {
         var setup = KitSetup.Start(DrumKit.Empty);

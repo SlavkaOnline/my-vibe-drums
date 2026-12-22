@@ -60,15 +60,16 @@ public static class KitSetupView
         Listening =>
         [
             $"[bold]{setup.Step.Title}[/]: {setup.Step.Hint}",
+            .. Assigned(setup),
             .. Reading(setup),
-            "[grey]Enter - верно, пробел - переиграть, Backspace - такой зоны нет[/]",
-            "[grey]стрелки вверх и вниз - другая зона без изменений, Esc - к проверке[/]",
+            "[grey]Enter - верно, пробел - переиграть, 0 - такой зоны нет[/]",
+            "[grey]Backspace или стрелка вверх - назад, стрелка вниз - вперёд, Esc - к проверке[/]",
         ],
         ConfirmReplace replace =>
         [
             $"[yellow]Нота {string.Join(", ", replace.Notes)} уже назначена: {Title(replace.Owner)}[/]",
             "Возможно, удар пришёлся не туда или модуль не различает эти зоны.",
-            $"[grey]Enter - отдать зоне «{setup.Step.Title}», пробел - переиграть[/]",
+            $"[grey]Enter - отдать зоне «{setup.Step.Title}», пробел - переиграть, Backspace - назад[/]",
         ],
         Reviewing =>
         [
@@ -76,15 +77,27 @@ public static class KitSetupView
             Recognized(setup.LastHit),
             $"[grey]отсеяно фильтром: {setup.Filtered}[/]",
             "[grey]стрелки вверх и вниз - выбрать зону, Enter - настроить её заново[/]",
-            "[grey]Backspace - очистить зону, Esc - закончить[/]",
+            "[grey]0 - очистить зону, Esc - закончить[/]",
         ],
         AskSave =>
         [
             "[bold]Сохранить настройку?[/]",
-            "[grey]Enter - сохранить, Backspace - выйти без сохранения, Esc - вернуться[/]",
+            "[grey]Enter - сохранить, 0 - выйти без сохранения, Esc - вернуться[/]",
         ],
         SetupClosed closed => [closed.Save ? "[green]Настройка сохранена[/]" : "Настройка не изменена"],
     };
+
+    /// <summary>При возврате к зоне видно, что ей уже назначено и что это можно заменить.</summary>
+    private static ImmutableList<string> Assigned(KitSetup setup)
+    {
+        var current = setup.Step switch
+        {
+            AssignPad assign when !setup.Kit.NotesOf(assign.Pad).IsEmpty => $"нота {string.Join(", ", setup.Kit.NotesOf(assign.Pad))}",
+            MeasurePedal when setup.Kit.Pedal is { } pedal => $"закрыт = {pedal.Closed}, открыт = {pedal.Open}",
+            AssignPad or MeasurePedal => null,
+        };
+        return current is null ? [] : [$"Сейчас назначено: [green]{current}[/]. Чтобы заменить, сыграйте заново и нажмите Enter"];
+    }
 
     private static ImmutableList<string> Reading(KitSetup setup) => setup.Reading switch
     {
