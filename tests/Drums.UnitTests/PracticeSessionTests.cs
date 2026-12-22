@@ -161,12 +161,123 @@ public sealed class PracticeSessionTests
         Assert.Equal(0, desk.Settings.LatencyMs("MIDI"));
     }
 
-    private PracticeSession Start(ClickTarget? target = null, int latencyMs = 0)
+    [Fact]
+    public void Повтор_идёт_без_остановки_и_каждый_проход_оценён_отдельно()
+    {
+        var session = Loop(passes: 3);
+        var start = NoteAt(session, 4);
+        Strike(session, start, [0, 1000, 2000, 3000, 4000, 5000, 8000, 9000, 10000, 11000]);
+        Until(session, start + Ms(11500));
+
+        var end = session.Snapshot;
+        Assert.Equal(new Finished(Complete: true), end.Stage.Value);
+        Assert.Equal([100, 50, 100], end.Passes.Select(pass => pass.Summary.SuccessPercent));
+        Assert.Equal(16, _clicks.Clicks.Count);
+        Assert.All(end.Score.Notes.Take(4), note => Assert.IsType<Pending>(note.Result.Value));
+    }
+
+    [Fact]
+    public void Ранний_удар_на_стыке_относится_к_новому_проходу()
+    {
+        var session = Loop(passes: 2);
+        var start = NoteAt(session, 4);
+        Strike(session, start, [0, 1000, 2000, 3000, 3950]);
+        Until(session, start + Ms(4010));
+
+        var now = session.Snapshot;
+        Assert.Equal((1, 48), (now.Pass, (int)now.Tick));
+        Assert.Equal(100, Assert.Single(now.Passes).Summary.SuccessPercent);
+        Assert.Equal(Timing.Early, Assert.IsType<NoteHit>(now.Score.Notes[4].Result.Value).Timing);
+    }
+
+    [Fact]
+    public void Темп_растёт_с_начала_прохода_до_верхней_границы()
+    {
+        var session = Loop(passes: 5, new TempoRamp(new(Step: 30, Percent: 80, InRow: 1), 60, 100));
+        var start = NoteAt(session, 4);
+
+        // 60, затем 90 и дважды предел 100: доли по 1000, 667 и 600 мс.
+        double[] passes = [0, 4000, 4000 + (240000 / 90.0), 6400 + (240000 / 90.0), 8800 + (240000 / 90.0)];
+        double[] beats = [1000, 60000 / 90.0, 600, 600, 600];
+        Strike(session, start, [.. passes.Zip(beats, (at, beat) => Enumerable.Range(0, 4).Select(index => at + (index * beat))).SelectMany(at => at)]);
+        Until(session, _clock.Now + Ms(500));
+
+        var end = session.Snapshot;
+        Assert.Equal([60, 90, 100, 100, 100], end.Passes.Select(pass => pass.Tempo));
+        Assert.All(end.Passes, pass => Assert.Equal(100, pass.Summary.RhythmPercent));
+        Assert.Equal(0, end.Passes.Max(pass => pass.Summary.MeanDelta.Duration().TotalMilliseconds), 1);
+
+        // Клик идёт вместе с нотами.
+        Assert.Contains(_clicks.Clicks, click => (click.At - start - Ms(4000 + (60000 / 90.0))).Duration() < Ms(1));
+    }
+
+    [Fact]
+    public void Темп_падает_после_двух_неудач_подряд_но_не_ниже_границы()
+    {
+        var session = Loop(passes: 6, new TempoRamp(new(Step: 20, Percent: 80, InRow: 2), 45, 100));
+        Until(session, _clock.Now + TimeSpan.FromSeconds(40));
+
+        Assert.Equal([60, 60, 45, 45, 45, 45], session.Snapshot.Passes.Select(pass => pass.Tempo));
+    }
+
+    [Fact]
+    public void Пауза_в_повторе_сохраняет_прошлые_проходы_и_начинает_такт_заново()
+    {
+        var session = Loop(passes: 3);
+        var start = NoteAt(session, 4);
+        Strike(session, start, [0, 1000, 2000, 3000, 4000]);
+        Until(session, start + Ms(4500));
+        session.Pause();
+        Assert.Equal((1, 48.0, 1), (session.Snapshot.Pass, session.Snapshot.Tick, session.Snapshot.Passes.Count));
+
+        session.Resume();
+        var again = NoteAt(session, 4);
+        Strike(session, again, [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000]);
+        Until(session, again + Ms(7500));
+
+        var end = session.Snapshot;
+        Assert.Equal([100, 100, 100], end.Passes.Select(pass => pass.Summary.SuccessPercent));
+
+        // Второй проход начался с отсчёта, поэтому переход был только один.
+        Assert.Equal(new SeamSummary(1, 1, TimeSpan.Zero), SeamSummary.Of(end.Passes) with { MeanGap = TimeSpan.Zero });
+    }
+
+    [Fact]
+    public void Остановка_повтора_сохраняет_начатый_проход_как_неполный()
+    {
+        var session = Loop(passes: 0);
+        var start = NoteAt(session, 4);
+        Strike(session, start, [0, 1000, 2000, 3000, 4000]);
+        Until(session, start + Ms(4500));
+        session.Stop();
+
+        Assert.Equal([true, false], session.Snapshot.Passes.Select(pass => pass.IsComplete));
+        Assert.Equal((1, 1), (session.Snapshot.Passes[1].Summary.Notes, session.Snapshot.Passes[1].Summary.Hits));
+    }
+
+    private void Strike(PracticeSession session, TimeSpan start, double[] at)
+    {
+        foreach (var ms in at)
+        {
+            Until(session, start + Ms(ms));
+            _input.Strike(Snare);
+        }
+
+        Until(session, _clock.Now + Ms(5));
+    }
+
+    /// <summary>Повторяет второй такт из двух.</summary>
+    private PracticeSession Loop(int passes, TempoRamp? ramp = null) => Start(mode: new LoopedBars(1, 2, passes, ramp));
+
+    private PracticeSession Start(ClickTarget? target = null, int latencyMs = 0, PracticeMode? mode = null)
     {
         var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse(
             "title: Т\ntempo: 60\ntime: 4/4\n[1-2]\nSD | x--- x--- x--- x--- |", "t").Value).Lesson;
         return new PracticeSession(_clock, _input, new EchoTracker(_clicks, target ?? new AudioClick("звук")), lesson, new PracticeOptions(
-            60, HitWindows.Of(HitLevel.Beginner), MetronomeSettings.Default, Ms(latencyMs), Kit, FilterSettings.Default));
+            60, HitWindows.Of(HitLevel.Beginner), MetronomeSettings.Default, Ms(latencyMs), Kit, FilterSettings.Default)
+        {
+            Mode = mode ?? new WholeLesson(),
+        });
     }
 
     private void PlayAll(PracticeSession session, int from, int count = int.MaxValue)

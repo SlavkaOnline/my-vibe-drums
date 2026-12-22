@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Drums.App;
 using Drums.Core;
 using Drums.Tui;
@@ -23,7 +24,7 @@ public sealed class PracticeViewTests
         Assert.Equal(
             """
             Т                                                                    такт 1 из 3
-            темп 60 (100%)  уровень: новичок  тактов отсчёта: 1
+            темп 60 (100%)  уровень: новичок  отсчёт: 1
                         1          ▼                  ○
                                                   >
                           ┍━━━┯━━━┯━━━┑   ┍━━━┯━━━┯━━━┑
@@ -88,6 +89,39 @@ public sealed class PracticeViewTests
         Assert.StartsWith("3", second.Bottom);
     }
 
+    [Theory]
+    [InlineData(80, 23)]
+    [InlineData(90, 45)]
+    public void При_повторе_видны_только_повторяемые_такты_а_за_последним_снова_первый(int width, int height)
+    {
+        var lesson = Parse("[1-6]\nSD | xxxx xxxx |");
+        var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = true, FromBar = 2, ToBar = 4 };
+        var run = new PracticeSnapshot(lesson, 60, new PlayingLesson(), 3 * 48, 48, Score.Start(lesson, HitWindows.Of(HitLevel.Beginner), _ => TimeSpan.Zero));
+        var rows = new PracticeView(lesson, ScoreGlyphs.Unicode)
+            .Render(new(lesson, plan, true, [], run, null), width, height).ToString().Split('\n');
+
+        var numbers = new[] { rows[2], height > 40 ? rows[2 + ScoreView.SystemHeight] : "" }
+            .SelectMany(row => row.Split([' ', '▼'], StringSplitOptions.RemoveEmptyEntries)).Order();
+        Assert.Equal(height > 40 ? ["2", "3", "4"] : ["2", "4"], numbers);
+    }
+
+    [Fact]
+    public void Итог_повтора_говорит_о_переходе_к_началу()
+    {
+        var lesson = Parse("[1]\nSD | x--- ---- |\nFT | ---- ---x |");
+        PassResult Pass(int number, double firstMs) => new(number, 60 + (5 * number), true, number > 0, Score
+            .Start(lesson, HitWindows.Of(HitLevel.Beginner), place => lesson.TimeOf(0, place, 60))
+            .Strike(Hit(firstMs, Drum.Snare)).Strike(Hit(3500, Drum.FloorTom)));
+        var passes = ImmutableList.Create(Pass(0, 0), Pass(1, 0), Pass(2, 60));
+        var run = new PracticeSnapshot(lesson, 70, new Finished(true), 48, 0, passes[2].Score) { Pass = 2, Passes = passes };
+        var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = true };
+
+        var frame = new PracticeView(lesson, ScoreGlyphs.Unicode).Render(new(lesson, plan, true, [], run, null), 80, 23).ToString();
+
+        Assert.Contains("Переход к началу: чисто 1 из 2, пауза перед первой долей 30 мс", frame);
+        Assert.Contains("Проходов 3, темп 60-70, удачность 100%, ритм 83%", frame);
+    }
+
     [Fact]
     public void Без_подписей_остаются_только_ноты()
     {
@@ -133,7 +167,7 @@ public sealed class PracticeViewTests
     }
 
     private static PracticeState State(Lesson lesson, PracticeSnapshot? run, bool legend) =>
-        new(lesson, 60, HitLevel.Beginner, 1, legend, [], run, null);
+        new(lesson, PracticePlan.For(lesson, AppSettings.Default), legend, [], run, null);
 
     private static Lesson Parse(string bars) =>
         Assert.IsType<ParsedLesson>(LessonFormat.Parse($"title: Т\ntempo: 60\ntime: 4/4\ngrid: 8\n{bars}", "t").Value).Lesson;

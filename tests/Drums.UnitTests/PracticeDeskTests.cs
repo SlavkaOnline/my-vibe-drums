@@ -42,13 +42,13 @@ public sealed class PracticeDeskTests
     public void Темп_и_уровень_меняются_только_между_прохождениями()
     {
         using var desk = Open(_settings);
-        desk.Press(PracticeKey.Slower);
-        desk.Press(PracticeKey.Stricter);
+        desk.Press(PracticeKey.Left);
+        desk.Press(PracticeKey.Up);
         desk.Press(PracticeKey.Toggle);
-        desk.Press(PracticeKey.Slower);
-        desk.Press(PracticeKey.Stricter);
+        desk.Press(PracticeKey.Left);
+        desk.Press(PracticeKey.Up);
 
-        Assert.Equal((59, HitLevel.Medium), (desk.State.Tempo, desk.State.Level));
+        Assert.Equal((59, HitLevel.Medium), (desk.State.Plan.Tempo, desk.State.Plan.Level));
         Assert.Equal(59, desk.State.Run?.Tempo);
         Assert.Equal(HitLevel.Medium, desk.Settings.Level);
     }
@@ -62,9 +62,31 @@ public sealed class PracticeDeskTests
         desk.CountIn(4);
 
         Assert.Equal(-2 * 48, desk.State.Run!.Tick, tolerance: 3);
-        Assert.Equal(2, desk.State.CountInBars);
+        Assert.Equal(2, desk.State.Plan.CountInBars);
         Assert.Equal(2, desk.Settings.Metronome.CountInBars);
     }
+
+    [Fact]
+    public void Повтор_и_авторост_выбираются_в_списке_настроек()
+    {
+        using var desk = Open(_settings);
+        desk.Press(PracticeKey.Setup);
+        Assert.Equal(PlanField.Tempo, desk.State.Selected);
+
+        Press(desk, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Right);
+        Press(desk, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Right);
+        Press(desk, PracticeKey.Down, PracticeKey.Right);
+
+        Assert.True(desk.State.Plan is { IsLoop: true, Grows: true, FromBar: 1, ToBar: 1 });
+        Assert.Equal(6, desk.Settings.Growth.Step);
+        Assert.Equal(new LoopedBars(0, 1, 0, new TempoRamp(new(6, 85, 2), 42, 78)), desk.State.Plan.Mode.Value);
+
+        desk.Press(PracticeKey.Stop);
+        Assert.Null(desk.State.Selected);
+        Assert.Null(desk.State.Run);
+    }
+
+    private static void Press(PracticeDesk desk, params PracticeKey[] keys) => Array.ForEach(keys, desk.Press);
 
     [Fact]
     public void Выдернутый_кабель_можно_вернуть_и_продолжить()

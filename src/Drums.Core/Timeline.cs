@@ -21,6 +21,8 @@ public sealed record Timeline(ImmutableList<TempoSegment> Segments)
     public double TickAt(TimeSpan time) =>
         (Segments.FindLast(segment => segment.At <= time) ?? Segments[0]).TickAt(time);
 
+    public double TempoAt(double tick) => (Segments.FindLast(segment => segment.Tick <= tick) ?? Segments[0]).Tempo;
+
     /// <summary>Меняет темп с заданного места. Всё, что раньше него, остаётся на своих местах.</summary>
     public Timeline ChangeTempo(double fromTick, double tempo) =>
         new(Segments.RemoveAll(segment => segment.Tick >= fromTick).Add(new TempoSegment(TimeOf(fromTick), fromTick, tempo)));

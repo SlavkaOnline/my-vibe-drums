@@ -76,6 +76,31 @@ public sealed class Metronome(IClock clock, IClickOutput output)
         }
     }
 
+    /// <summary>
+    /// Меняет темп с заданного места. Если оно уже прозвучало или за ним уже отданы клики в старом темпе,
+    /// то с ближайшего следующего на <paramref name="every"/> дальше.
+    /// </summary>
+    /// <returns>Место, с которого действует темп, и новая связь мест со временем. Нет, если метроном стоит.</returns>
+    public (double Tick, Timeline Timeline)? ChangeTempoFrom(double tick, double every, double tempo)
+    {
+        lock (_gate)
+        {
+            if (_playing is not { } playing)
+            {
+                return null;
+            }
+
+            // Клик на самом месте смены не мешает: его время от нового темпа не зависит.
+            while (playing.Timeline.TimeOf(tick) <= clock.Now || playing.Track.Between(tick + 0.5, playing.ScheduledTo).Any())
+            {
+                tick += every;
+            }
+
+            _playing = playing with { Timeline = playing.Timeline.ChangeTempo(tick, tempo) };
+            return (tick, _playing.Timeline);
+        }
+    }
+
     public void Stop()
     {
         lock (_gate)

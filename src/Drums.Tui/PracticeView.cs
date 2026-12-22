@@ -23,13 +23,22 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             return canvas;
         }
 
-        canvas.Write(0, 1, $"темп {state.Tempo} ({100.0 * state.Tempo / lesson.Tempo:F0}%)  уровень: {Level(state.Level)}  тактов отсчёта: {state.CountInBars}");
+        var plan = state.Plan;
+        canvas.Write(0, 1, Header(state));
         var (stage, tone) = Stage(state);
         canvas.Write(0, 0, lesson.Title, Tone.Strong);
         canvas.Write(width - stage.Length - 1, 0, $" {stage}", tone);
 
+        if (state.Selected is { } selected)
+        {
+            DrawSettings(canvas, plan, selected);
+            canvas.Write(0, height - 1, "↑↓ строка, ←→ изменить, пробел - начать, Enter или Esc - к нотам", Tone.Dim);
+            return canvas;
+        }
+
+        var (first, end) = plan.IsLoop ? (plan.FromBar - 1, plan.ToBar) : (0, lesson.Bars.Count);
         var cursor = state.Run is { } run ? Math.Max(run.Tick, run.StartTick) : 0;
-        _score.Draw(canvas, HeaderRows, height - HeaderRows - FooterRows, state.ShowLegend, state.Run?.Score, cursor);
+        _score.Draw(canvas, HeaderRows, height - HeaderRows - FooterRows, state.ShowLegend, state.Run?.Score, cursor, first, end, plan.IsLoop);
 
         var (note, noteTone) = Footer(state);
         // Длинное сообщение временно занимает и строку обозначений.
@@ -43,7 +52,54 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         return canvas;
     }
 
-    private static IEnumerable<string> Wrap(string text, int width)
+    private string Header(PracticeState state)
+    {
+        var plan = state.Plan;
+        var tempo = state is { IsActive: true, Run: { } run } ? run.Tempo : plan.Tempo;
+        var head = $"темп {tempo} ({100.0 * tempo / lesson.Tempo:F0}%)  уровень: {Level(plan.Level)}  ";
+        if (!plan.IsLoop)
+        {
+            return $"{head}отсчёт: {plan.CountInBars}";
+        }
+
+        return state is { IsActive: true, Run.Passes: [.., var last] }
+            ? $"{head}прошлый проход: {last.Summary.SuccessPercent ?? 0:F0}%"
+            : $"{head}отсчёт: {plan.CountInBars}  повтор {plan.FromBar}-{plan.ToBar}{(plan.Grows ? ", темп растёт" : "")}";
+    }
+
+    private static void DrawSettings(CellCanvas canvas, PracticePlan plan, PlanField selected)
+    {
+        canvas.Write(0, HeaderRows + 1, "Как играть", Tone.Strong);
+        foreach (var (index, field) in plan.Fields.Index())
+        {
+            var (title, value) = Setting(plan, field);
+            canvas.Write(0, HeaderRows + 2 + index, $"{(field == selected ? '>' : ' ')} {title,-36}{value}", field == selected ? Tone.Warning : Tone.Normal);
+        }
+    }
+
+    private static (string Title, string Value) Setting(PracticePlan plan, PlanField field) => field switch
+    {
+        PlanField.Tempo => ("Темп", $"{plan.Tempo}"),
+        PlanField.Level => ("Уровень точности", Level(plan.Level)),
+        PlanField.CountIn => ("Тактов отсчёта", $"{plan.CountInBars}"),
+        PlanField.Loop => ("Повтор тактов", YesNo(plan.IsLoop)),
+        PlanField.FromBar => ("  с такта", $"{plan.FromBar}"),
+        PlanField.ToBar => ("  по такт", $"{plan.ToBar}"),
+        PlanField.Passes => ("  Сколько проходов", plan.Passes == 0 ? "до остановки" : $"{plan.Passes}"),
+        PlanField.Grows => ("  Менять темп по результатам", YesNo(plan.Grows)),
+        PlanField.Step => ("    на сколько", $"{plan.Growth.Step}"),
+        PlanField.MinTempo => ("    не ниже", $"{plan.MinTempo}"),
+        PlanField.MaxTempo => ("    не выше", $"{plan.MaxTempo}"),
+        PlanField.Percent => ("    удачный проход - от", $"{plan.Growth.Percent}%"),
+        PlanField.InRow => ("    менять после, проходов подряд", $"{plan.Growth.InRow}"),
+        _ => throw new ArgumentOutOfRangeException(nameof(field)),
+    };
+
+    private static string YesNo(bool value) => value ? "да" : "нет";
+
+    private static IEnumerable<string> Wrap(string text, int width) => text.Split('\n').SelectMany(line => WrapLine(line, width));
+
+    private static IEnumerable<string> WrapLine(string text, int width)
     {
         while (text.Length > width)
         {
@@ -60,6 +116,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
     {
         null => ("готов", Tone.Dim),
         CountingIn => ($"отсчёт: {BeatsLeft(state.Run!)}", Tone.Warning),
+        PlayingLesson when state.Plan.IsLoop => ($"проход {state.Run!.Pass + 1}{(state.Plan.Passes == 0 ? "" : $" из {state.Plan.Passes}")}, такт {(int)(state.Run.Tick / lesson.Time.BarTicks) + 1}", Tone.Good),
         PlayingLesson => ($"такт {Math.Min(lesson.Bars.Count, (int)(state.Run!.Tick / lesson.Time.BarTicks) + 1)} из {lesson.Bars.Count}", Tone.Good),
         Paused paused => (paused.Problem is null ? "пауза" : "остановлено", Tone.Warning),
         Finished finished => (finished.Complete ? "сыграно" : "остановлено раньше конца", Tone.Strong),
@@ -82,7 +139,14 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
                 : ($"Не настроены: {string.Join(", ", state.NotSetUp.Select(DrumNames.Short))}. Эти ноты будут считаться пропущенными.", Tone.Warning);
         }
 
-        return run.Stage is Finished ? (Summary(ScoreSummary.Of(run.Score)), Tone.Strong) : (LastMistake(run.Score), Tone.Bad);
+        if (run.Stage is Finished)
+        {
+            return (state.Plan.IsLoop ? LoopSummary(run.Passes) : Summary(ScoreSummary.Of(run.Score)), Tone.Strong);
+        }
+
+        return LastMistake(run.Score) is { Length: > 0 } mistake ? (mistake, Tone.Bad)
+            : run.Passes is [.., var last] && LastMistake(last.Score) is { Length: > 0 } earlier ? ($"В прошлом проходе: {earlier}", Tone.Dim)
+            : ("", Tone.Normal);
     }
 
     private static string Summary(ScoreSummary summary)
@@ -92,14 +156,37 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             return "Ничего не сыграно";
         }
 
-        var mean = summary.MeanDelta.TotalMilliseconds;
-        var habit = summary.Hits == 0 ? "" : mean switch
+        return $"Удачность {success:F0}%, точность ритма {summary.RhythmPercent ?? 0:F0}%{Habit(summary)}. Нот {summary.Hits} из {summary.Notes}, лишних {summary.Extras}";
+    }
+
+    private static string Habit(ScoreSummary summary) => summary.Hits == 0 ? "" : summary.MeanDelta.TotalMilliseconds switch
+    {
+        < -10 and var mean => $", спешите на {-mean:F0} мс",
+        > 10 and var mean => $", отстаёте на {mean:F0} мс",
+        _ => ", ровно по клику",
+    };
+
+    /// <summary>Переход к началу стоит первым: ради него такты и повторяют.</summary>
+    private static string LoopSummary(IReadOnlyList<PassResult> passes)
+    {
+        var summary = ScoreSummary.Of([.. passes.Select(pass => pass.Score)]);
+        if (summary.SuccessPercent is not { } success)
         {
-            < -10 => $", спешите на {-mean:F0} мс",
-            > 10 => $", отстаёте на {mean:F0} мс",
-            _ => ", ровно по клику",
+            return "Ничего не сыграно";
+        }
+
+        var seam = SeamSummary.Of(passes);
+        var gap = seam.MeanGap?.TotalMilliseconds switch
+        {
+            null => "",
+            > 10 and var ms => $", пауза перед первой долей {ms:F0} мс",
+            < -10 and var ms => $", начинаете раньше на {-ms:F0} мс",
+            _ => ", без паузы",
         };
-        return $"Удачность {success:F0}%, точность ритма {summary.RhythmPercent ?? 0:F0}%{habit}. Нот {summary.Hits} из {summary.Notes}, лишних {summary.Extras}";
+        var (slowest, fastest) = (passes.Min(pass => pass.Tempo), passes.Max(pass => pass.Tempo));
+        var tempo = slowest == fastest ? $"{slowest}" : $"{slowest}-{fastest}";
+        return (seam.Total == 0 ? "" : $"Переход к началу: чисто {seam.Clean} из {seam.Total}{gap}\n")
+            + $"Проходов {passes.Count}, темп {tempo}, удачность {success:F0}%, ритм {summary.RhythmPercent ?? 0:F0}%{Habit(summary)}";
     }
 
     /// <summary>Последняя ошибка словами: по одному красному знаку не понять, что случилось.</summary>
@@ -141,8 +228,8 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
     {
         CountingIn or PlayingLesson => "пробел - пауза, Tab - подписи, Esc - закончить",
         Paused => "пробел - продолжить, Tab - подписи, Esc - закончить",
-        Finished => "пробел - ещё раз, ←→ темп, ↑↓ уровень, 1-4 отсчёт, Tab подписи, Esc - выйти",
-        null => "пробел - начать, ←→ темп, ↑↓ уровень, 1-4 отсчёт, Tab подписи, Esc - выйти",
+        Finished => "пробел - ещё раз, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
+        null => "пробел - начать, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
     };
 
     private static string Level(HitLevel level) => level switch

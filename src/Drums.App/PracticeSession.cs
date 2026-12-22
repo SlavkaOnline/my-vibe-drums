@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Drums.Core;
 
 namespace Drums.App;
@@ -10,7 +11,10 @@ public sealed record PracticeOptions(
     TimeSpan Latency,
     DrumKit Kit,
     FilterSettings Filter,
-    Muting? Muting = null);
+    Muting? Muting = null)
+{
+    public PracticeMode Mode { get; init; } = new WholeLesson();
+}
 
 public sealed record CountingIn;
 
@@ -24,9 +28,18 @@ public sealed record Finished(bool Complete);
 
 public union PracticeStage(CountingIn, PlayingLesson, Paused, Finished);
 
+/// <param name="Tempo">Темп в этом месте.</param>
 /// <param name="Tick">Музыкальное место от начала урока. На отсчёте меньше <paramref name="StartTick"/>.</param>
 /// <param name="StartTick">Начало такта, с которого идёт или пойдёт игра.</param>
-public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage Stage, double Tick, int StartTick, Score Score);
+/// <param name="Score">Все ноты урока с результатами нынешнего прохода.</param>
+public sealed record PracticeSnapshot(Lesson Lesson, int Tempo, PracticeStage Stage, double Tick, int StartTick, Score Score)
+{
+    /// <summary>Номер прохода с нуля.</summary>
+    public int Pass { get; init; }
+
+    /// <summary>Оценённые проходы по порядку. Обычное прохождение - один проход.</summary>
+    public ImmutableList<PassResult> Passes { get; init; } = [];
+}
 
 /// <summary>Ведёт прохождение урока. Интерфейс даёт команды и берёт <see cref="Snapshot"/>, когда ему удобно.</summary>
 public sealed class PracticeSession
@@ -42,23 +55,49 @@ public sealed class PracticeSession
     private readonly Lesson _lesson;
     private readonly PracticeOptions _options;
 
+    // Места внутри считаются подряд через все проходы, а наружу отдаются местами урока.
+    private readonly LoopedBars _loop;
+    private readonly int _passBars;
+    private readonly ImmutableList<ScoredNote> _lessonNotes;
+    private readonly ImmutableList<ScoredNote> _passNotes;
+
     private IDrumInput _input;
     private Timeline _timeline;
+
+    // Нынешний и следующий проходы вместе: ранний удар на стыке должен найти ноту нового прохода.
     private Score _score;
+    private ImmutableList<PassResult> _passes = [];
     private HitFilter _filter;
     private PracticeStage _stage = new CountingIn();
     private int _firstBar;
+    private int _passAfterCountIn;
     private int? _pedal;
     private double _tick;
+    private int _tempo;
+    private int _tempoBefore;
+    private double _tempoFrom;
 
     /// <summary>Сразу начинает отсчёт. Вход и выход закрывает тот, кто их открыл.</summary>
     public PracticeSession(IClock clock, IDrumInput input, EchoTracker output, Lesson lesson, PracticeOptions options)
     {
         (_clock, _input, _output, _lesson, _options) = (clock, input, output, lesson, options);
+        _loop = options.Mode switch
+        {
+            LoopedBars loop => loop,
+            WholeLesson => new LoopedBars(0, lesson.Bars.Count, Passes: 1, Ramp: null),
+        };
+        _passBars = _loop.EndBar - _loop.FirstBar;
+        _firstBar = _loop.FirstBar;
+        (_tempo, _tempoBefore, _tempoFrom) = (options.Tempo, options.Tempo, FirstTick);
+        _lessonNotes = Score.Start(lesson, options.Windows, _ => TimeSpan.Zero).Notes;
+        _passNotes = _lessonNotes.FindAll(note => note.Tick >= FirstTick && note.Tick < FirstTick + PassTicks);
+
         _metronome = new Metronome(clock, output);
         _filter = HitFilter.Start(options.Filter);
-        _timeline = CountInTo(0);
-        _score = Score.Start(lesson, options.Windows, tick => _timeline.TimeOf(tick));
+        _timeline = CountInTo(_firstBar);
+        _score = new Score(options.Windows, [], []);
+        AddNotesOf(0);
+        AddNotesOf(1);
     }
 
     public PracticeSnapshot Snapshot
@@ -67,21 +106,34 @@ public sealed class PracticeSession
         {
             lock (_gate)
             {
-                return new PracticeSnapshot(_lesson, _options.Tempo, _stage, IsRunning ? TickNow : _tick, FirstTick, _score);
+                var tick = IsRunning ? TickNow : _tick;
+                var pass = PassAt(Math.Max(tick, FirstTick));
+                var offset = pass * PassTicks;
+                var tempo = (int)Math.Round(_timeline.TempoAt(Math.Max(tick, FirstTick)));
+                return new PracticeSnapshot(_lesson, tempo, _stage, tick - offset, FirstTick - offset, OnLesson(ScoreOf(pass)))
+                {
+                    Pass = pass,
+                    Passes = _passes,
+                };
             }
         }
     }
 
     private bool IsRunning => _stage is CountingIn or PlayingLesson;
 
-    private int FirstTick => _firstBar * _lesson.Time.BarTicks;
+    private int BarTicks => _lesson.Time.BarTicks;
 
-    private int EndTick => _lesson.Bars.Count * _lesson.Time.BarTicks;
+    private int PassTicks => _passBars * BarTicks;
+
+    private int FirstTick => _firstBar * BarTicks;
+
+    /// <summary>Такт, на котором всё кончится. Нет, если повтор идёт до остановки.</summary>
+    private int? EndBar => _loop.Passes == 0 ? null : _loop.FirstBar + (_loop.Passes * _passBars);
 
     /// <summary>Время, которое игрок слышит: клик доходит до него с задержкой.</summary>
     private TimeSpan HeardNow => _clock.Now - _options.Latency;
 
-    private double TickNow => Math.Min(EndTick, _timeline.TickAt(HeardNow));
+    private double TickNow => Math.Min(EndBar * BarTicks ?? double.MaxValue, _timeline.TickAt(HeardNow));
 
     public void Pause()
     {
@@ -118,7 +170,16 @@ public sealed class PracticeSession
 
             _stage = new CountingIn();
             _timeline = CountInTo(_firstBar);
+            if (_tempoFrom > FirstTick)
+            {
+                ChangeTempo(_tempoFrom);
+            }
+
             _score = _score.Replay(FirstTick, tick => _timeline.TimeOf(tick));
+            if (FirstTick == StartOf(_passes.Count))
+            {
+                _passAfterCountIn = _passes.Count;
+            }
         }
     }
 
@@ -162,9 +223,14 @@ public sealed class PracticeSession
                 return;
             }
 
-            _score = _score.Settle(HeardNow - Delivery);
-            var end = _score.Notes.IsEmpty ? _timeline.TimeOf(EndTick) : _score.Notes[^1].At + _options.Windows.Good;
-            if (HeardNow - Delivery > end)
+            var heard = HeardNow - Delivery;
+            _score = _score.Settle(heard);
+            while (!IsLast(_passes.Count) && heard > ClosingOf(_passes.Count))
+            {
+                ClosePass(isComplete: true);
+            }
+
+            if (IsLast(_passes.Count) && heard > (_score.Notes.IsEmpty ? _timeline.TimeOf(StartOf(_passes.Count + 1)) : LastWindowOf(_passes.Count)))
             {
                 Finish(complete: true);
             }
@@ -232,12 +298,17 @@ public sealed class PracticeSession
             return;
         }
 
-        // Ноты прошлых тактов уже не доиграть, а текущий такт начнётся заново.
-        _firstBar = Math.Clamp((int)Math.Floor(TickNow / _lesson.Time.BarTicks), _firstBar, _lesson.Bars.Count - 1);
+        // Ноты прошлых тактов уже не доиграть, а текущий такт начнётся заново. Оценённый проход не возвращается.
+        var bar = Math.Max((int)Math.Floor(TickNow / BarTicks), _loop.FirstBar + (_passes.Count * _passBars));
+        _firstBar = Math.Min(Math.Max(bar, _firstBar), EndBar - 1 ?? int.MaxValue);
         _tick = FirstTick;
-        _score = _score.Replay(FirstTick, _ => TimeSpan.MaxValue / 2).Settle(TimeSpan.MaxValue / 4);
         _stage = new Paused(problem);
         _metronome.Stop();
+        _score = _score.Replay(FirstTick, _ => TimeSpan.MaxValue / 2).Settle(TimeSpan.MaxValue / 4);
+        while (StartOf(_passes.Count + 1) <= FirstTick)
+        {
+            ClosePass(isComplete: true);
+        }
     }
 
     private void Finish(bool complete)
@@ -245,12 +316,111 @@ public sealed class PracticeSession
         _tick = IsRunning ? TickNow : _tick;
         _stage = new Finished(complete);
         _metronome.Stop();
+        var last = ScoreOf(_passes.Count);
+        if (complete || !last.Extras.IsEmpty || last.Notes.Exists(note => note.Result is not Pending))
+        {
+            ClosePass(complete);
+        }
+    }
+
+    private int StartOf(int pass) => (_loop.FirstBar + (pass * _passBars)) * BarTicks;
+
+    private int PassAt(double tick) =>
+        Math.Clamp((int)Math.Floor((tick - StartOf(0)) / PassTicks), 0, _loop.Passes == 0 ? int.MaxValue : _loop.Passes - 1);
+
+    private bool IsLast(int pass) => pass == _loop.Passes - 1;
+
+    private TimeSpan LastWindowOf(int pass) =>
+        _passNotes.IsEmpty ? TimeSpan.MinValue : _timeline.TimeOf(_passNotes[^1].Tick + (pass * PassTicks)) + _options.Windows.Good;
+
+    /// <summary>Когда проход можно оценить: последняя нота закрыта, а новые удары относятся уже к началу следующего.</summary>
+    private TimeSpan ClosingOf(int pass)
+    {
+        var beforeNext = _timeline.TimeOf(StartOf(pass + 1)) - _options.Windows.Good;
+        var lastWindow = LastWindowOf(pass);
+        return lastWindow > beforeNext ? lastWindow : beforeNext;
+    }
+
+    private void AddNotesOf(int pass)
+    {
+        if (_loop.Passes != 0 && pass >= _loop.Passes)
+        {
+            return;
+        }
+
+        var added = _passNotes.Select(note => note.Tick + (pass * PassTicks)).Zip(_passNotes, (tick, note) => note with { Tick = tick, At = _timeline.TimeOf(tick) });
+        _score = _score with { Notes = _score.Notes.AddRange(added) };
+    }
+
+    /// <summary>Убирает первый неоценённый проход из игры в результаты и решает, не пора ли сменить темп.</summary>
+    private void ClosePass(bool isComplete)
+    {
+        var pass = _passes.Count;
+        var tempo = (int)Math.Round(_timeline.TempoAt(StartOf(pass)));
+        var closed = new PassResult(pass, tempo, isComplete, pass != _passAfterCountIn, ScoreOf(pass));
+        _score = _score with
+        {
+            Notes = _score.Notes.RemoveRange(0, Math.Min(_passNotes.Count, _score.Notes.Count)),
+            Extras = _score.Extras.RemoveAll(extra => OwnerOf(extra) == pass),
+        };
+        _passes = _passes.Add(closed);
+        AddNotesOf(pass + 2);
+
+        if (_stage is Finished || _loop.Ramp is not { } ramp || ramp.Growth.Next(_passes, _tempo, ramp.Min, ramp.Max) is var next && next == _tempo)
+        {
+            return;
+        }
+
+        (_tempoBefore, _tempo) = (_tempo, next);
+        ChangeTempo(StartOf(pass + 1));
+    }
+
+    private void ChangeTempo(double from)
+    {
+        _tempoFrom = from;
+        if (_metronome.ChangeTempoFrom(from, PassTicks, _tempo) is { } changed)
+        {
+            (_tempoFrom, _timeline) = changed;
+            _score = _score.Retime(tick => _timeline.TimeOf(tick));
+        }
+    }
+
+    /// <summary>Ноты и лишние удары одного прохода на местах урока.</summary>
+    private Score ScoreOf(int pass)
+    {
+        if (pass < _passes.Count)
+        {
+            return _passes[pass].Score;
+        }
+
+        var offset = pass * PassTicks;
+        return _score with
+        {
+            Notes = [.. _score.Notes.Skip((pass - _passes.Count) * _passNotes.Count).Take(_passNotes.Count).Select(note => note with { Tick = note.Tick - offset })],
+            Extras = [.. _score.Extras.Where(extra => OwnerOf(extra) == pass).Select(extra => extra with { Tick = Math.Max(StartOf(0), extra.Tick - offset) })],
+        };
+    }
+
+    /// <summary>Лишний удар перед самым началом прохода относится уже к нему.</summary>
+    private int OwnerOf(PlayedHit extra)
+    {
+        var pass = _passes.Count;
+        var next = StartOf(pass + 1);
+        return !IsLast(pass) && (extra.Tick >= next || extra.At > _timeline.TimeOf(next) - _options.Windows.Good) ? pass + 1 : pass;
+    }
+
+    private Score OnLesson(Score pass)
+    {
+        var first = _lessonNotes.FindIndex(note => note.Tick >= StartOf(0));
+        return pass.Notes.IsEmpty
+            ? pass with { Notes = _lessonNotes }
+            : pass with { Notes = _lessonNotes.RemoveRange(first, _passNotes.Count).InsertRange(first, pass.Notes) };
     }
 
     private Timeline CountInTo(int bar)
     {
         var click = _options.Click;
-        var track = new ClickTrack(_lesson.Time, click.Division, click.Accent, click.CountInBars, _options.Muting, bar, _lesson.Bars.Count);
-        return _metronome.Start(track, _options.Tempo, click.Volume);
+        var track = new ClickTrack(_lesson.Time, click.Division, click.Accent, click.CountInBars, _options.Muting, bar, EndBar);
+        return _metronome.Start(track, FirstTick >= _tempoFrom ? _tempo : _tempoBefore, click.Volume);
     }
 }

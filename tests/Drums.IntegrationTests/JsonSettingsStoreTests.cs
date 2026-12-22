@@ -24,6 +24,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45), metronome)
         {
             Level = HitLevel.Strict,
+            Growth = new TempoGrowth(3, 90, 4),
             ShowLegend = false,
             Latency = ImmutableSortedDictionary<string, int>.Empty.Add("MIDI", 12).Add("NUX DM-310", 40),
             Draft = new SetupDraft(kit, 7),
