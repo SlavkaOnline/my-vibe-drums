@@ -9,11 +9,11 @@ namespace Drums.Tui;
 /// <summary>Таблица прошлых тренировок от новых к старым.</summary>
 public static class HistoryView
 {
-    private const int Rows = 20;
+    public const int MaxRows = 20;
     private const int BarLength = 10;
 
     /// <param name="lessons">Нынешние уроки: по ним видно, что ноты с тех пор изменились.</param>
-    public static IRenderable Render(IReadOnlyList<PastPractice> practices, IEnumerable<Lesson> lessons)
+    public static IRenderable Render(IReadOnlyList<PastPractice> practices, IEnumerable<Lesson> lessons, int rows = MaxRows)
     {
         if (practices.Count == 0)
         {
@@ -22,7 +22,7 @@ public static class HistoryView
 
         var versions = lessons.ToDictionary(lesson => lesson.Id, lesson => lesson.ContentHash());
         var table = new Table().AddColumns("Когда", "Урок", "Темп", "Что", "Удачность", "Ритм");
-        foreach (var practice in practices.Take(Rows))
+        foreach (var practice in practices.Take(rows))
         {
             var isOld = versions.TryGetValue(practice.LessonId, out var hash) && hash != practice.ContentHash;
             table.AddRow(
@@ -34,7 +34,7 @@ public static class HistoryView
                 practice.RhythmPercent is { } rhythm ? $"{rhythm:F0}%" : "-");
         }
 
-        return practices.Count > Rows ? new Rows(table, new Text($"Показаны последние {Rows} из {practices.Count}")) : table;
+        return practices.Count > rows ? new Rows(table, new Text($"Показаны последние {rows} из {practices.Count}")) : table;
     }
 
     public static string Date(DateTimeOffset at) => at.ToLocalTime().ToString("dd.MM.yy HH:mm", CultureInfo.InvariantCulture);

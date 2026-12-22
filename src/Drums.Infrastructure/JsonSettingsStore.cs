@@ -163,7 +163,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
 
         public MetronomeLine? Metronome { get; init; }
 
-        public HitLevel Level { get; init; }
+        public HitLevel Level { get; init; } = HitLevel.Beginner;
 
         public TempoGrowth? Growth { get; init; }
 

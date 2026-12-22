@@ -451,6 +451,27 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Lesson_takes_the_whole_terminal_and_gives_it_back()
+    {
+        const string enter = "\e[?1049h";
+        const string leave = "\e[?1049l";
+        var running = Run(AnsiSupport.Yes, "play", "00-quarter-strokes");
+
+        await Shows("Не настроены");
+        Assert.StartsWith(enter, _screen.Text);
+        Assert.DoesNotContain(leave, _screen.Text);
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.EndsWith(leave, _screen.Text);
+
+        // Ошибка должна остаться в терминале, поэтому отдельный экран не открывается.
+        Assert.Equal(1, await Run(AnsiSupport.Yes, "play", "нет такого"));
+        Assert.Single(_screen.Text.Split(enter)[1..]);
+        Assert.Contains("Нет урока с id", _screen.Text[_screen.Text.LastIndexOf(leave, StringComparison.Ordinal)..]);
+    }
+
+    [Fact]
     public async Task Library_shows_lessons_and_error_reasons()
     {
         var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
@@ -499,11 +520,13 @@ public sealed class TerminalAppTests : IDisposable
         Assert.Fail($"На экране не появилось «{text}». Последнее: {_screen.Text[^Math.Min(1500, _screen.Text.Length)..]}");
     }
 
-    private Task<int> Run(params string[] args)
+    private Task<int> Run(params string[] args) => Run(AnsiSupport.No, args);
+
+    private Task<int> Run(AnsiSupport ansi, params string[] args)
     {
         var console = AnsiConsole.Create(new AnsiConsoleSettings
         {
-            Ansi = AnsiSupport.No,
+            Ansi = ansi,
             Interactive = InteractionSupport.No,
             Out = new AnsiConsoleOutput(_screen),
         });
