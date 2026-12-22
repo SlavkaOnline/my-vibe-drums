@@ -10,13 +10,14 @@ public sealed class WaitingSessionTests
     private const int Snare = 38;
     private const int Rim = 40;
     private const int HiHat = 42;
+    private const int OpenHiHat = 46;
     private const int Pedal = 44;
     private const int Crash = 49;
 
     private static readonly DrumKit Kit = DrumKit.Empty
         .Assign(new(Drum.Kick), [Kick]).Assign(new(Drum.Snare), [Snare]).Assign(new(Drum.Snare, Zone.Rim), [Rim])
-        .Assign(new(Drum.HiHat), [HiHat]).Assign(new(Drum.HiHatPedal), [Pedal]).Assign(new(Drum.Crash), [Crash])
-        with { Pedal = new PedalRange(4, Closed: 127, Open: 0) };
+        .Assign(new(Drum.HiHat, Zone.Main, Opening.Closed), [HiHat]).Assign(new(Drum.HiHat, Zone.Main, Opening.Open), [OpenHiHat])
+        .Assign(new(Drum.HiHatPedal), [Pedal]).Assign(new(Drum.Crash), [Crash]);
 
     private readonly ManualClock _clock = new();
     private readonly ScriptedDrumInput _input;
@@ -71,11 +72,9 @@ public sealed class WaitingSessionTests
         Assert.IsType<WrongZone>(session.Snapshot.Score.Notes[0].Result.Value);
         Strike(session, Rim);
 
-        _input.MovePedal(127);
         Strike(session, HiHat);
         Assert.IsType<WrongOpening>(session.Snapshot.Score.Notes[1].Result.Value);
-        _input.MovePedal(0);
-        Strike(session, HiHat);
+        Strike(session, OpenHiHat);
 
         Assert.Equal(new Finished(Complete: true), session.Snapshot.Stage.Value);
     }

@@ -119,6 +119,60 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Two_crashes_are_set_up_and_told_apart_in_a_lesson()
+    {
+        using var kit = new VirtualDrumKit();
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(lessons, "a.drum"), "title: Крэши\ntempo: 60\ntime: 2/4\ngrid: 8\n[1]\nCR | x--- |\nC2 | --x- |", TestContext.Current.CancellationToken);
+
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Draft = new SetupDraft(DrumKit.Empty.Assign(new Pad(Drum.Crash), [49]), new Pad(Drum.Crash, Zone.Edge)),
+        });
+        var setup = Run("setup", kit.Name);
+        await Shows("вы остановились на зоне «Крэш 1, край (edge)»");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Крэш 1, край (edge): ударьте");
+        _keyboard.Press(ConsoleKey.D0);
+        await Shows("Крэш 2 (bow): ударьте");
+        kit.Strike(57);
+        await Shows("Слышу: нота 57");
+        _keyboard.Press(ConsoleKey.Enter);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Сохранить");
+        _keyboard.Press(ConsoleKey.Enter);
+        Assert.Equal(0, await setup.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.Equal(
+            [new(49, new Pad(Drum.Crash)), new(57, new Pad(Drum.Crash2))],
+            Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings.Kit.Pads);
+
+        var playing = Run("play", "a");
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.Enter);
+        for (var row = 0; row < 5; row++)
+        {
+            _keyboard.Press(ConsoleKey.DownArrow);
+        }
+
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("без ритма");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("жду: Крэш");
+        kit.Strike(57);
+        await Shows("Не тот барабан: Крэш 2");
+        kit.Strike(49);
+        await Shows("жду: Крэш 2");
+        kit.Strike(57);
+        await Shows("Разбор закончен. Неверных ударов: 1");
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        Assert.Equal(0, await playing.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
     public async Task Declining_to_save_keeps_the_mapping()
     {
         using var kit = new VirtualDrumKit();

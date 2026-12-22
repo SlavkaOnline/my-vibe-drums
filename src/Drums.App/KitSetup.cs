@@ -3,16 +3,7 @@ using Drums.Core;
 
 namespace Drums.App;
 
-public sealed record AssignPad(Pad Pad, string Title, string Hint);
-
-public sealed record MeasurePedal(string Title, string Hint);
-
-public union SetupStep(AssignPad, MeasurePedal)
-{
-    public string Title => this switch { AssignPad s => s.Title, MeasurePedal s => s.Title };
-
-    public string Hint => this switch { AssignPad s => s.Hint, MeasurePedal s => s.Hint };
-}
+public sealed record SetupStep(Pad Pad, string Title, string Hint);
 
 /// <summary>Слушаем выбранную зону.</summary>
 /// <param name="WalkThrough">После подтверждения перейти к следующей зоне, а не к списку.</param>
@@ -39,14 +30,12 @@ public sealed record Silence;
 /// <param name="Notes">Услышанные ноты, самая частая первой.</param>
 public sealed record HeardNotes(ImmutableList<NoteSummary> Notes);
 
-public sealed record HeardPedal(PedalRange Range, int Now);
-
-public union SetupReading(Silence, HeardNotes, HeardPedal);
+public union SetupReading(Silence, HeardNotes);
 
 public enum SetupKey { Confirm, ConfirmAll, Replay, Clear, Next, Previous, Leave }
 
-/// <param name="Step">Номер зоны, на которой остановились.</param>
-public sealed record SetupDraft(DrumKit Kit, int Step);
+/// <param name="At">Зона, на которой остановились.</param>
+public sealed record SetupDraft(DrumKit Kit, Pad At);
 
 /// <summary>Настройка установки. Зона меняется только после подтверждения игрока.</summary>
 public sealed record KitSetup(
@@ -54,7 +43,6 @@ public sealed record KitSetup(
     DrumKit Kit,
     int Selected,
     SetupStage Stage,
-    int? PedalNow,
     Recognition? LastHit,
     HitFilter Filter,
     int Filtered,
@@ -63,32 +51,33 @@ public sealed record KitSetup(
     /// <summary>В скобках названия зон, как на экране модуля.</summary>
     public static ImmutableList<SetupStep> Steps { get; } =
     [
-        new AssignPad(new(Drum.Kick), "Бочка", "ударьте педалью"),
-        new AssignPad(new(Drum.Snare), "Малый, центр", "ударьте в центр"),
-        new AssignPad(new(Drum.Snare, Zone.Rim), "Малый, обод", "ударьте по ободу"),
-        new AssignPad(new(Drum.Tom1), "Том 1, центр", "ударьте в центр"),
-        new AssignPad(new(Drum.Tom1, Zone.Rim), "Том 1, обод", "ударьте по ободу"),
-        new AssignPad(new(Drum.Tom2), "Том 2, центр", "ударьте в центр"),
-        new AssignPad(new(Drum.Tom2, Zone.Rim), "Том 2, обод", "ударьте по ободу"),
-        new AssignPad(new(Drum.FloorTom), "Том 3 (напольный), центр", "ударьте в центр"),
-        new AssignPad(new(Drum.FloorTom, Zone.Rim), "Том 3 (напольный), обод", "ударьте по ободу"),
-        new MeasurePedal("Педаль хай-хэта, ход", "нажмите и отпустите педаль несколько раз, затем держите нажатой и подтвердите"),
-        new AssignPad(new(Drum.HiHatPedal), "Хай-хэт педалью (pedal)", "нажмите педаль без палочек"),
-        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Closed), "Хай-хэт закрытый (bow)", "держите педаль и ударьте по поверхности"),
-        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Closed), "Хай-хэт закрытый, край (edge)", "держите педаль и ударьте по краю"),
-        new AssignPad(new(Drum.HiHat, Zone.Main, Opening.Open), "Хай-хэт открытый (bow)", "отпустите педаль и ударьте по поверхности"),
-        new AssignPad(new(Drum.HiHat, Zone.Edge, Opening.Open), "Хай-хэт открытый, край (edge)", "отпустите педаль и ударьте по краю"),
-        new AssignPad(new(Drum.Crash), "Крэш (bow)", "ударьте по поверхности"),
-        new AssignPad(new(Drum.Crash, Zone.Edge), "Крэш, край (edge)", "ударьте по краю"),
-        new AssignPad(new(Drum.Ride), "Райд (bow)", "ударьте по поверхности"),
-        new AssignPad(new(Drum.Ride, Zone.Edge), "Райд, край (edge)", "ударьте по краю"),
+        new SetupStep(new(Drum.Kick), "Бочка", "ударьте педалью"),
+        new SetupStep(new(Drum.Snare), "Малый, центр", "ударьте в центр"),
+        new SetupStep(new(Drum.Snare, Zone.Rim), "Малый, обод", "ударьте по ободу"),
+        new SetupStep(new(Drum.Tom1), "Том 1, центр", "ударьте в центр"),
+        new SetupStep(new(Drum.Tom1, Zone.Rim), "Том 1, обод", "ударьте по ободу"),
+        new SetupStep(new(Drum.Tom2), "Том 2, центр", "ударьте в центр"),
+        new SetupStep(new(Drum.Tom2, Zone.Rim), "Том 2, обод", "ударьте по ободу"),
+        new SetupStep(new(Drum.FloorTom), "Том 3 (напольный), центр", "ударьте в центр"),
+        new SetupStep(new(Drum.FloorTom, Zone.Rim), "Том 3 (напольный), обод", "ударьте по ободу"),
+        new SetupStep(new(Drum.HiHatPedal), "Хай-хэт педалью (pedal)", "нажмите педаль без палочек"),
+        new SetupStep(new(Drum.HiHat, Zone.Main, Opening.Closed), "Хай-хэт закрытый (bow)", "нажмите педаль и, не отпуская, ударьте по поверхности"),
+        new SetupStep(new(Drum.HiHat, Zone.Edge, Opening.Closed), "Хай-хэт закрытый, край (edge)", "нажмите педаль и, не отпуская, ударьте по краю"),
+        new SetupStep(new(Drum.HiHat, Zone.Main, Opening.Open), "Хай-хэт открытый (bow)", "уберите ногу с педали и ударьте по поверхности"),
+        new SetupStep(new(Drum.HiHat, Zone.Edge, Opening.Open), "Хай-хэт открытый, край (edge)", "уберите ногу с педали и ударьте по краю"),
+        new SetupStep(new(Drum.Crash), "Крэш 1 (bow)", "ударьте по поверхности"),
+        new SetupStep(new(Drum.Crash, Zone.Edge), "Крэш 1, край (edge)", "ударьте по краю"),
+        new SetupStep(new(Drum.Crash2), "Крэш 2 (bow)", "ударьте по поверхности второго крэша"),
+        new SetupStep(new(Drum.Crash2, Zone.Edge), "Крэш 2, край (edge)", "ударьте по краю второго крэша"),
+        new SetupStep(new(Drum.Ride), "Райд (bow)", "ударьте по поверхности"),
+        new SetupStep(new(Drum.Ride, Zone.Edge), "Райд, край (edge)", "ударьте по краю"),
     ];
 
     private static Listening FreshWalk { get; } = new(MonitorState.Empty, WalkThrough: true);
 
     /// <summary>Пустая установка настраивается подряд, настроенная открывается списком.</summary>
     public static KitSetup Start(DrumKit kit, FilterSettings? filter = null, SetupDraft? draft = null) =>
-        new(kit, kit, 0, draft is not null ? new AskResume(draft) : FirstStage(kit), null, null, HitFilter.Start(filter ?? FilterSettings.Default), 0, IsConnected: true);
+        new(kit, kit, 0, draft is not null ? new AskResume(draft) : FirstStage(kit), null, HitFilter.Start(filter ?? FilterSettings.Default), 0, IsConnected: true);
 
     private static SetupStage FirstStage(DrumKit kit) => kit.IsEmpty ? FreshWalk : new Reviewing();
 
@@ -97,19 +86,22 @@ public sealed record KitSetup(
     {
         AskResume ask => ask.Draft,
         SetupClosed closed => closed.Draft,
-        _ => HasChanges ? new SetupDraft(Kit, Selected) : null,
+        _ => HasChanges ? new SetupDraft(Kit, Step.Pad) : null,
     };
 
     public SetupStep Step => Steps[Selected];
 
     public SetupReading Reading => Stage is Listening listening ? Read(listening.Heard) : new Silence();
 
+    /// <summary>Услышана нота, которую модули обычно передают при другом положении педали.</summary>
+    public bool IsPedalDoubtful => Step.Pad.Drum is Drum.HiHat && Reading is HeardNotes { Notes: [var top, ..] }
+        && (Step.Pad.Opening is Opening.Closed ? top.Note is 46 or 26 : top.Note is 42 or 22);
+
     public KitSetup Apply(DrumSignal signal)
     {
         var next = signal switch
         {
             NoteStruck hit when Stage is Reviewing => Check(hit),
-            ControlMoved move when Kit.Pedal is null || Kit.Pedal.Controller == move.Controller => this with { PedalNow = move.Value },
             DeviceLost => this with { IsConnected = false },
             NoteStruck or ControlMoved or PadPressed or OtherMidi => this,
         };
@@ -121,7 +113,7 @@ public sealed record KitSetup(
 
     private KitSetup Check(NoteStruck hit)
     {
-        var recognized = Kit.Recognize(hit.Note, PedalNow);
+        var recognized = Kit.Recognize(hit.Note);
         var (filter, verdict) = Filter.Check(hit, recognized);
         return verdict switch
         {
@@ -153,7 +145,7 @@ public sealed record KitSetup(
             SetupKey.Confirm => this with
             {
                 Kit = ask.Draft.Kit,
-                Selected = Math.Clamp(ask.Draft.Step, 0, Steps.Count - 1),
+                Selected = Math.Max(0, Steps.FindIndex(step => step.Pad == ask.Draft.At)),
                 Stage = FirstStage(Original),
             },
             SetupKey.Clear => this with { Stage = FirstStage(Original) },
@@ -185,38 +177,26 @@ public sealed record KitSetup(
         _ => this,
     };
 
-    private bool HasChanges => !Kit.Pads.SequenceEqual(Original.Pads) || Kit.Pedal != Original.Pedal;
+    private bool HasChanges => !Kit.Pads.SequenceEqual(Original.Pads);
 
     private KitSetup Confirm(Listening listening, bool all)
     {
-        switch (Step, Reading)
+        if (Reading is not HeardNotes heard)
         {
-            case (AssignPad assign, HeardNotes heard):
-                ImmutableList<int> notes = [.. heard.Notes.Take(all ? heard.Notes.Count : 1).Select(n => n.Note)];
-                var owner = notes.Select(note => Kit.OwnerOtherThan(assign.Pad, note)).FirstOrDefault(pad => pad is not null);
-                return owner is null
-                    ? Accept(notes, listening)
-                    : this with { Stage = new ConfirmReplace(notes, owner, listening) };
-            case (MeasurePedal, HeardPedal pedal):
-                return (this with { Kit = Kit with { Pedal = pedal.Range }, PedalNow = pedal.Now }).Advance(listening);
-            default:
-                return this;
+            return this;
         }
+
+        ImmutableList<int> notes = [.. heard.Notes.Take(all ? heard.Notes.Count : 1).Select(n => n.Note)];
+        var owner = notes.Select(note => Kit.OwnerOtherThan(Step.Pad, note)).FirstOrDefault(pad => pad is not null);
+        return owner is null
+            ? Accept(notes, listening)
+            : this with { Stage = new ConfirmReplace(notes, owner, listening) };
     }
 
     private KitSetup Accept(ImmutableList<int> notes, Listening listening) =>
-        Step is AssignPad assign
-            ? (this with { Kit = Kit.Assign(assign.Pad, notes) }).Advance(listening)
-            : this;
+        (this with { Kit = Kit.Assign(Step.Pad, notes) }).Advance(listening);
 
-    private KitSetup ClearSelected() => this with
-    {
-        Kit = Step switch
-        {
-            AssignPad assign => Kit.Clear(assign.Pad),
-            MeasurePedal => Kit with { Pedal = null },
-        },
-    };
+    private KitSetup ClearSelected() => this with { Kit = Kit.Clear(Step.Pad) };
 
     private KitSetup Advance(Listening listening) =>
         listening.WalkThrough && Selected < Steps.Count - 1
@@ -225,27 +205,7 @@ public sealed record KitSetup(
 
     private KitSetup Listen(bool walkThrough) => this with { Stage = FreshWalk with { WalkThrough = walkThrough } };
 
-    private SetupReading Read(MonitorState heard) => Step switch
-    {
-        AssignPad => heard.Notes.IsEmpty
-            ? new Silence()
-            : new HeardNotes([.. heard.Notes.Values.OrderByDescending(note => note.Hits)]),
-        MeasurePedal => ReadPedal(heard),
-    };
-
-    private SetupReading ReadPedal(MonitorState heard)
-    {
-        var widest = heard.Controls.Values.MaxBy(control => control.Max - control.Min);
-        if (widest is null || widest.Max == widest.Min)
-        {
-            return new Silence();
-        }
-
-        // Игрок подтверждает с нажатой педалью, поэтому закрытому отвечает край, ближайший к текущему значению.
-        var closedIsMax = widest.Max - widest.Last <= widest.Last - widest.Min;
-        var range = closedIsMax
-            ? new PedalRange(widest.Controller, widest.Max, widest.Min)
-            : new PedalRange(widest.Controller, widest.Min, widest.Max);
-        return new HeardPedal(range with { Threshold = Kit.Pedal?.Threshold ?? range.Threshold }, widest.Last);
-    }
+    private static SetupReading Read(MonitorState heard) => heard.Notes.IsEmpty
+        ? new Silence()
+        : new HeardNotes([.. heard.Notes.Values.OrderByDescending(note => note.Hits)]);
 }

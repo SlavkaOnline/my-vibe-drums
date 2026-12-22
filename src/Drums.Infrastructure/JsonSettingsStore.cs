@@ -48,12 +48,12 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
 
     private static string? Problem(SettingsFile file)
     {
-        return PadsProblem(file.Pads ?? [], file.Pedal)
-            ?? (file.Draft is { } draft ? PadsProblem(draft.Pads ?? [], draft.Pedal) : null)
+        return PadsProblem(file.Pads ?? [])
+            ?? (file.Draft is { } draft ? PadsProblem(draft.Pads ?? []) : null)
             ?? OtherProblem(file);
     }
 
-    private static string? PadsProblem(List<PadLine> pads, PedalRange? pedal)
+    private static string? PadsProblem(List<PadLine> pads)
     {
         if (pads.FirstOrDefault(pad => pad.Note is < 0 or > 127) is { } outside)
         {
@@ -65,9 +65,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
             return $"нота {repeated.Key} назначена дважды";
         }
 
-        return pedal is not null && pedal.Closed == pedal.Open
-            ? "у педали совпадают закрытое и открытое положения"
-            : null;
+        return null;
     }
 
     private static string? OtherProblem(SettingsFile file)
@@ -102,7 +100,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
 
     private static AppSettings ToSettings(SettingsFile file) => new(
         file.Device,
-        ToKit(file.Pads, file.Pedal),
+        ToKit(file.Pads),
         file.Click,
         file.Filter ?? FilterSettings.Default,
         file.Metronome is { } metronome ? ToMetronome(metronome) : MetronomeSettings.Default)
@@ -111,12 +109,18 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         Growth = file.Growth ?? TempoGrowth.Default,
         ShowLegend = file.ShowLegend,
         Latency = (file.Latency ?? []).ToImmutableSortedDictionary(),
-        Draft = file.Draft is { } draft ? new SetupDraft(ToKit(draft.Pads, draft.Pedal), draft.Step) : null,
+        Draft = file.Draft is { } draft ? new SetupDraft(ToKit(draft.Pads), ZoneOf(draft)) : null,
     };
 
-    private static DrumKit ToKit(List<PadLine>? pads, PedalRange? pedal) => new(
-        (pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
-        pedal);
+    private static Pad ZoneOf(DraftLine draft)
+    {
+        // В прежних версиях десятой зоной был ход педали, а второго крэша перед райдом не было.
+        var step = draft.Step switch { null => 0, > 16 and var ride => ride + 1, > 9 and var cymbal => cymbal - 1, { } drum => drum };
+        return draft.At ?? KitSetup.Steps[Math.Clamp(step, 0, KitSetup.Steps.Count - 1)].Pad;
+    }
+
+    private static DrumKit ToKit(List<PadLine>? pads) =>
+        new((pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)));
 
     private static List<PadLine> ToLines(DrumKit kit) =>
         [.. kit.Pads.Select(entry => new PadLine(entry.Key, entry.Value.Drum, entry.Value.Zone, entry.Value.Opening))];
@@ -128,14 +132,13 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
     {
         Device = settings.Device,
         Pads = ToLines(settings.Kit),
-        Pedal = settings.Kit.Pedal,
         Click = settings.Click,
         Filter = settings.Filter,
         Level = settings.Level,
         Growth = settings.Growth,
         ShowLegend = settings.ShowLegend,
         Latency = new Dictionary<string, int>(settings.Latency),
-        Draft = settings.Draft is { } draft ? new DraftLine(draft.Step, ToLines(draft.Kit), draft.Kit.Pedal) : null,
+        Draft = settings.Draft is { } draft ? new DraftLine(ToLines(draft.Kit), draft.At) : null,
         Metronome = new MetronomeLine(
             settings.Metronome.Tempo,
             settings.Metronome.Time.Beats,
@@ -154,8 +157,6 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
 
         public List<PadLine>? Pads { get; init; }
 
-        public PedalRange? Pedal { get; init; }
-
         public ModuleNote? Click { get; init; }
 
         public FilterSettings? Filter { get; init; }
@@ -173,7 +174,9 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         public DraftLine? Draft { get; init; }
     }
 
-    private sealed record DraftLine(int Step, List<PadLine>? Pads, PedalRange? Pedal);
+    /// <param name="Step">Номер зоны из прежних версий, теперь хранится сама зона.</param>
+    private sealed record DraftLine(
+        List<PadLine>? Pads, Pad? At, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Step = null);
 
     private sealed record MetronomeLine(
         int Tempo = 80,

@@ -23,7 +23,6 @@ public sealed class WaitingSession : IPracticeSession
     private Score _score;
     private ImmutableList<PassResult> _passes = [];
     private int _tick;
-    private int? _pedal;
 
     // Последняя ошибка видна, пока игрок не сыграет верно. На место в уроке она не влияет.
     private (int Note, NoteResult Result)? _wrongNote;
@@ -93,9 +92,8 @@ public sealed class WaitingSession : IPracticeSession
             _input = input ?? _input;
 
             // Сыгранное на паузе к уроку не относится.
-            while (_input.Signals.TryRead(out var signal))
+            while (_input.Signals.TryRead(out _))
             {
-                Follow(signal);
             }
 
             if (!_input.Signals.Completion.IsCompleted)
@@ -129,7 +127,6 @@ public sealed class WaitingSession : IPracticeSession
         {
             while (_stage is PlayingLesson && _input.Signals.TryRead(out var signal))
             {
-                Follow(signal);
                 switch (signal)
                 {
                     case NoteStruck struck:
@@ -152,17 +149,9 @@ public sealed class WaitingSession : IPracticeSession
         }
     }
 
-    private void Follow(DrumSignal signal)
-    {
-        if (signal is ControlMoved move && move.Controller == _kit.Pedal?.Controller)
-        {
-            _pedal = move.Value;
-        }
-    }
-
     private void Judge(NoteStruck struck)
     {
-        var played = _kit.Recognize(struck.Note, _pedal);
+        var played = _kit.Recognize(struck.Note);
         (_filter, var verdict) = _filter.Check(struck, played);
         if (verdict is not HitPassed)
         {

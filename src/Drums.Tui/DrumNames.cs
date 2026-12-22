@@ -15,6 +15,7 @@ public static class DrumNames
         Drum.HiHat => "Хай-хэт",
         Drum.HiHatPedal => "Педаль",
         Drum.Crash => "Крэш",
+        Drum.Crash2 => "Крэш 2",
         Drum.Ride => "Райд",
         _ => throw new ArgumentOutOfRangeException(nameof(drum)),
     };

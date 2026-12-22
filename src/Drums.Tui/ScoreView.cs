@@ -21,6 +21,10 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
     private const int HandsRestPlace = 3;
     private const int FeetRestPlace = 7;
 
+    // Второй крэш стоит в строке второго ребра, поэтому подписан, только когда есть в уроке.
+    private readonly bool _hasSecondCrash = layout.Bars.Any(bar =>
+        bar.Hands.Chords.Any(chord => chord.Heads.Any(head => head.Place == Staff.PlaceOf(Drum.Crash2))));
+
     /// <summary>Ширина, в которую помещается самый длинный такт.</summary>
     public int MinWidth(bool legend) => Left(legend) + layout.Bars.Max(BarWidth) + 1;
 
@@ -81,7 +85,7 @@ public sealed class ScoreView(ScoreLayout layout, ScoreGlyphs glyphs)
     {
         if (legend)
         {
-            foreach (var drum in Staff.Drums)
+            foreach (var drum in _hasSecondCrash ? Staff.Drums : Staff.Drums.Remove(Drum.Crash2))
             {
                 canvas.Write(0, top + StaffRow + Staff.PlaceOf(drum), DrumNames.Short(drum), Tone.Dim);
             }

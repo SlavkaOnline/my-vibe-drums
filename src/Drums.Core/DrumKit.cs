@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 namespace Drums.Core;
 
-public enum Drum { Kick, Snare, Tom1, Tom2, FloorTom, HiHat, HiHatPedal, Crash, Ride }
+public enum Drum { Kick, Snare, Tom1, Tom2, FloorTom, HiHat, HiHatPedal, Crash, Ride, Crash2 }
 
 public enum Zone { Main, Rim, Edge }
 
@@ -11,14 +11,6 @@ public enum Opening { None, Closed, Open }
 
 public sealed record Pad(Drum Drum, Zone Zone = Zone.Main, Opening Opening = Opening.None);
 
-/// <summary>Крайние положения педали. У разных модулей закрытому может отвечать и большее, и меньшее значение.</summary>
-/// <param name="Threshold">Доля хода от закрытого положения, с которой хай-хэт считается открытым.</param>
-public sealed record PedalRange(int Controller, int Closed, int Open, double Threshold = 0.5)
-{
-    public Opening At(int value) =>
-        (double)(value - Closed) / (Open - Closed) >= Threshold ? Opening.Open : Opening.Closed;
-}
-
 public sealed record KnownPad(Pad Pad);
 
 public sealed record UnknownNote(int Note);
@@ -26,24 +18,23 @@ public sealed record UnknownNote(int Note);
 public union Recognition(KnownPad, UnknownNote);
 
 /// <summary>Раскладка установки: каждая MIDI-нота относится не более чем к одной зоне.</summary>
-public sealed record DrumKit(ImmutableSortedDictionary<int, Pad> Pads, PedalRange? Pedal)
+public sealed record DrumKit(ImmutableSortedDictionary<int, Pad> Pads)
 {
-    public static DrumKit Empty { get; } = new(ImmutableSortedDictionary<int, Pad>.Empty, null);
+    public static DrumKit Empty { get; } = new(ImmutableSortedDictionary<int, Pad>.Empty);
 
     public bool IsEmpty => Pads.IsEmpty;
 
-    /// <param name="pedalValue">Последнее известное положение педали.</param>
-    public Recognition Recognize(int note, int? pedalValue)
-    {
-        if (!Pads.TryGetValue(note, out var pad))
-        {
-            return new UnknownNote(note);
-        }
+    public Recognition Recognize(int note) => Pads.TryGetValue(note, out var pad) ? new KnownPad(pad) : new UnknownNote(note);
 
-        return pad is { Drum: Drum.HiHat, Opening: Opening.None } && Pedal is { } pedal && pedalValue is { } value
-            ? new KnownPad(pad with { Opening = pedal.At(value) })
-            : new KnownPad(pad);
-    }
+    /// <summary>Раскладка для урока. Если второго крэша в нотах нет, ноту крэша можно сыграть на любом из двух.</summary>
+    public DrumKit For(Lesson lesson) => lesson.Bars.Any(bar => bar.Notes.Any(note => note.Pad.Drum is Drum.Crash2))
+        ? this
+        : this with
+        {
+            Pads = Pads.ToImmutableSortedDictionary(
+                entry => entry.Key,
+                entry => entry.Value.Drum is Drum.Crash2 ? entry.Value with { Drum = Drum.Crash } : entry.Value),
+        };
 
     public ImmutableList<int> NotesOf(Pad pad) =>
         [.. Pads.Where(entry => Covers(entry.Value, pad)).Select(entry => entry.Key)];
@@ -58,7 +49,7 @@ public sealed record DrumKit(ImmutableSortedDictionary<int, Pad> Pads, PedalRang
         var pads = Clear(pad).Pads;
         foreach (var note in notes)
         {
-            // Одна нота на закрытый и открытый хай-хэт: открытие определит педаль.
+            // Одна нота на закрытый и открытый хай-хэт: открытие останется неизвестным и не оценивается.
             var shared = pads.TryGetValue(note, out var owner) && IsSameZone(owner, pad) && owner != pad;
             pads = pads.SetItem(note, shared ? pad with { Opening = Opening.None } : pad);
         }

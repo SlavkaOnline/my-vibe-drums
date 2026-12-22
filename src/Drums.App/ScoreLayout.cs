@@ -39,16 +39,18 @@ public sealed record ScoreBar(int Step, Voice Hands, Voice Feet, ImmutableList<C
 /// <summary>Место барабана на стане: 0 - верхняя линейка, дальше вниз через линейку и промежуток.</summary>
 public static class Staff
 {
+    /// <summary>Добавочная линейка первого крэша. Второй крэш стоит над ней.</summary>
     public const int Top = -2;
     public const int Bottom = 9;
 
     public static ImmutableList<Drum> Drums { get; } =
-        [Drum.Crash, Drum.HiHat, Drum.Ride, Drum.Tom1, Drum.Tom2, Drum.Snare, Drum.FloorTom, Drum.Kick, Drum.HiHatPedal];
+        [Drum.Crash2, Drum.Crash, Drum.HiHat, Drum.Ride, Drum.Tom1, Drum.Tom2, Drum.Snare, Drum.FloorTom, Drum.Kick, Drum.HiHatPedal];
 
     public static bool IsLine(int place) => place is >= 0 and <= 8 && place % 2 == 0;
 
     public static int PlaceOf(Drum drum) => drum switch
     {
+        Drum.Crash2 => -3,
         Drum.Crash => -2,
         Drum.HiHat => -1,
         Drum.Ride => 0,
@@ -208,7 +210,7 @@ public sealed record ScoreLayout(TimeSignature Time, ImmutableList<ScoreBar> Bar
 
     private static Head HeadOf(LessonNote note, int index)
     {
-        var isCymbal = note.Pad.Drum is Drum.Crash or Drum.HiHat or Drum.HiHatPedal or Drum.Ride;
+        var isCymbal = note.Pad.Drum is Drum.Crash or Drum.Crash2 or Drum.HiHat or Drum.HiHatPedal or Drum.Ride;
         var shape = isCymbal
             ? note.Pad.Zone is Zone.Edge ? HeadShape.EdgeCross : HeadShape.Cross
             : note.Pad.Zone is Zone.Rim ? HeadShape.Cross : HeadShape.Oval;

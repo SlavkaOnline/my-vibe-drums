@@ -71,46 +71,53 @@ public sealed class KitSetupTests
         Assert.Equal(new SetupClosed(Save: false), KitSetup.Start(kit).Press(SetupKey.Leave).Stage.Value);
     }
 
-    [Theory]
-    [InlineData(127, 0)]
-    [InlineData(0, 127)]
-    public void Closed_pedal_position_is_the_one_being_held(int closed, int open)
-    {
-        var setup = At("Педаль хай-хэта, ход");
-        foreach (var value in (int[])[open, closed, open, closed])
-        {
-            setup = setup.Apply(new ControlMoved(default, 10, 4, value));
-        }
-
-        Assert.Equal(new PedalRange(4, closed, open), setup.Press(SetupKey.Confirm).Kit.Pedal);
-    }
-
     [Fact]
     public void Different_hi_hat_notes_define_opening_themselves()
     {
         var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [46]);
 
-        Assert.Equal(new KnownPad(HatClosed), kit.Recognize(42, null).Value);
-        Assert.Equal(new KnownPad(HatOpen), kit.Recognize(46, null).Value);
-    }
-
-    [Theory]
-    [InlineData(127, Opening.Closed)]
-    [InlineData(80, Opening.Closed)]
-    [InlineData(40, Opening.Open)]
-    [InlineData(null, Opening.None)]
-    public void Pedal_defines_opening_for_a_shared_note(int? pedal, Opening expected)
-    {
-        var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [42]) with { Pedal = new PedalRange(4, 127, 0) };
-
-        Assert.Equal(new KnownPad(HatClosed with { Opening = expected }), kit.Recognize(42, pedal).Value);
+        Assert.Equal(new KnownPad(HatClosed), kit.Recognize(42).Value);
+        Assert.Equal(new KnownPad(HatOpen), kit.Recognize(46).Value);
     }
 
     [Fact]
-    public void Opening_threshold_is_adjustable()
+    public void Opening_is_unknown_for_a_shared_note()
     {
-        Assert.Equal(Opening.Open, new PedalRange(4, 127, 0, 0.2).At(90));
-        Assert.Equal(Opening.Closed, new PedalRange(4, 127, 0, 0.8).At(90));
+        var kit = DrumKit.Empty.Assign(HatClosed, [42]).Assign(HatOpen, [42]);
+
+        Assert.Equal(new KnownPad(HatClosed with { Opening = Opening.None }), kit.Recognize(42).Value);
+    }
+
+    [Theory]
+    [InlineData("Хай-хэт закрытый (bow)", 46, true)]
+    [InlineData("Хай-хэт закрытый (bow)", 42, false)]
+    [InlineData("Хай-хэт открытый, край (edge)", 22, true)]
+    [InlineData("Хай-хэт открытый, край (edge)", 26, false)]
+    [InlineData("Хай-хэт закрытый (bow)", 99, false)]
+    [InlineData("Малый, центр", 46, false)]
+    public void Hi_hat_note_of_the_opposite_pedal_position_raises_a_doubt(string title, int note, bool expected) =>
+        Assert.Equal(expected, Hit(At(title), note).IsPedalDoubtful);
+
+    [Fact]
+    public void Swapped_open_and_closed_hi_hat_is_fixed_by_assigning_again()
+    {
+        var swapped = DrumKit.Empty.Assign(HatClosed, [46]).Assign(HatOpen, [42]);
+
+        var corrected = swapped.Assign(HatClosed, [42]).Assign(HatOpen, [46]);
+
+        Assert.Equal([new(42, HatClosed), new(46, HatOpen)], corrected.Pads);
+    }
+
+    [Theory]
+    [InlineData("CR | x--- x--- |", Drum.Crash)]
+    [InlineData("SD | x--- x--- |", Drum.Crash)]
+    [InlineData("CR | x--- ---- |\nC2 | ---- x--- |", Drum.Crash2)]
+    public void Second_crash_differs_only_in_lessons_that_have_it(string bar, Drum expected)
+    {
+        var lesson = Assert.IsType<ParsedLesson>(LessonFormat.Parse($"title: Т\ntempo: 60\ntime: 2/4\n[1]\n{bar}", "t").Value).Lesson;
+        var kit = DrumKit.Empty.Assign(new(Drum.Crash), [49]).Assign(new(Drum.Crash2, Zone.Edge), [52]);
+
+        Assert.Equal([new(49, new Pad(Drum.Crash)), new(52, new Pad(expected, Zone.Edge))], kit.For(lesson).Pads);
     }
 
     [Fact]
@@ -161,11 +168,13 @@ public sealed class KitSetupTests
     [InlineData(Drum.HiHatPedal, Zone.Main, Opening.None, "(pedal)")]
     [InlineData(Drum.Crash, Zone.Main, Opening.None, "(bow)")]
     [InlineData(Drum.Crash, Zone.Edge, Opening.None, "(edge)")]
+    [InlineData(Drum.Crash2, Zone.Main, Opening.None, "(bow)")]
+    [InlineData(Drum.Crash2, Zone.Edge, Opening.None, "(edge)")]
     [InlineData(Drum.Ride, Zone.Main, Opening.None, "(bow)")]
     [InlineData(Drum.Ride, Zone.Edge, Opening.None, "(edge)")]
     public void Cymbal_zones_are_named_as_on_the_module(Drum drum, Zone zone, Opening opening, string label)
     {
-        var step = KitSetup.Steps.Single(step => step is AssignPad assign && assign.Pad == new Pad(drum, zone, opening));
+        var step = KitSetup.Steps.Single(step => step.Pad == new Pad(drum, zone, opening));
 
         Assert.EndsWith(label, step.Title);
     }

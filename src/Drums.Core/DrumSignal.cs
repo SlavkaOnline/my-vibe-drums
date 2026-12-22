@@ -3,7 +3,7 @@ namespace Drums.Core;
 /// <summary>Удар по пэду. <paramref name="At"/> - время по часам приложения.</summary>
 public sealed record NoteStruck(TimeSpan At, int Channel, int Note, int Velocity);
 
-/// <summary>Изменение контроллера, например положения педали хай-хэта.</summary>
+/// <summary>Изменение контроллера, например хода педали хай-хэта.</summary>
 public sealed record ControlMoved(TimeSpan At, int Channel, int Controller, int Value);
 
 /// <summary>Нажатие на пэд после удара. Многие модули так сообщают, что тарелку зажали рукой.</summary>

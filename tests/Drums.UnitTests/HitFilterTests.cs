@@ -47,7 +47,7 @@ public sealed class HitFilterTests
         foreach (var (at, note, velocity) in hits)
         {
             var hit = Hit(at, note, velocity);
-            (filter, var verdict) = filter.Check(hit, Kit.Recognize(note, null));
+            (filter, var verdict) = filter.Check(hit, Kit.Recognize(note));
             if (verdict is HitPassed)
             {
                 passed.Add(at);
