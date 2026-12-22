@@ -30,6 +30,18 @@ public sealed class LessonLibraryTests : IDisposable
         Assert.Equal(entries.Count, Directory.GetFiles(Lessons).Length);
     }
 
+    [Theory]
+    [InlineData("13-sync-snare-kick", Drum.Snare, Drum.Kick)]
+    [InlineData("14-sync-hat-kick", Drum.HiHat, Drum.Kick)]
+    [InlineData("15-sync-hat-snare-kick", Drum.HiHat, Drum.Snare, Drum.Kick)]
+    [InlineData("16-sync-mix", Drum.HiHat, Drum.Snare, Drum.Kick)]
+    public void Starter_set_trains_hands_and_foot_together(string id, params Drum[] drums)
+    {
+        var lesson = new FileLessonLibrary(_home).Load().Select(entry => Ready(entry).Lesson).Single(lesson => lesson.Id == id);
+
+        Assert.Contains(lesson.Bars, bar => bar.Notes.GroupBy(note => note.Tick).Any(beat => drums.All(drum => beat.Any(note => note.Pad.Drum == drum))));
+    }
+
     [Fact]
     public void User_edits_and_deletions_are_kept()
     {
