@@ -6,8 +6,7 @@ namespace Drums.Infrastructure;
 
 public sealed class MidiDrumInputs(IClock clock) : IDrumInputs
 {
-    public IReadOnlyList<MidiPort> List() =>
-        [.. InputEndpoint.GetAll().Select(endpoint => new MidiPort(endpoint.Id, endpoint.Name))];
+    public IReadOnlyList<MidiPort> List() => MidiPorts.Of(InputEndpoint.GetAll());
 
     public InputConnection Connect(string portId)
     {

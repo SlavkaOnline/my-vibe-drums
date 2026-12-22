@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Drums.App;
 using Drums.Core;
 using Drums.Infrastructure;
@@ -20,7 +21,12 @@ public sealed class JsonSettingsStoreTests : IDisposable
             .Assign(new Pad(Drum.HiHat, Zone.Edge, Opening.Open), [26]) with { Pedal = new PedalRange(4, 127, 0, 0.3) };
 
         var metronome = new MetronomeSettings(97, new TimeSignature(6, 8), ClickDivision.Triplets, false, 35, 3, ClickSource.Module, "NUX DM-310");
-        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45), metronome));
+        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45), metronome)
+        {
+            Level = HitLevel.Strict,
+            Latency = ImmutableSortedDictionary<string, int>.Empty.Add("MIDI", 12).Add("NUX DM-310", 40),
+            Draft = new SetupDraft(kit, 7),
+        });
 
         var loaded = Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings;
         Assert.Equal("NUX", loaded.Device);
@@ -29,6 +35,11 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal(new ModuleNote(10, 76, 110), loaded.Click);
         Assert.Equal(new FilterSettings(12, 45), loaded.Filter);
         Assert.Equal(metronome, loaded.Metronome);
+        Assert.Equal(HitLevel.Strict, loaded.Level);
+        Assert.Equal(40, loaded.LatencyMs("NUX DM-310"));
+        Assert.Equal(12, loaded.LatencyMs("MIDI"));
+        Assert.Equal(7, loaded.Draft?.Step);
+        Assert.Equal(kit.Pads, loaded.Draft?.Kit.Pads);
         Assert.Equal([FilePath], Directory.GetFiles(_home));
     }
 
@@ -44,6 +55,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
     [InlineData("""{ "filter": { "minVelocity": 5, "retriggerMs": -1 } }""", "фильтр")]
     [InlineData("""{ "metronome": { "tempo": 500 } }""", "метроном")]
     [InlineData("""{ "metronome": { "unit": 3 } }""", "метроном")]
+    [InlineData("""{ "latency": { "MIDI": 5000 } }""", "поправка")]
+    [InlineData("""{ "draft": { "step": 1, "pads": [ { "note": 300, "drum": "Snare" } ] } }""", "300")]
     [InlineData("{", "")]
     [InlineData("""{ "pads": [ { "note": 38, "drum": "Snare" }, { "note": 38, "drum": "Kick" } ] }""", "38")]
     [InlineData("""{ "pads": [ { "note": 300, "drum": "Snare" } ] }""", "300")]

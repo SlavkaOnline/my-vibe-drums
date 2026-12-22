@@ -11,13 +11,22 @@ public sealed record Click(int Tick, ClickKind Kind);
 /// <summary>Чередование тактов с кликом и без него.</summary>
 public sealed record Muting(int Audible, int Silent)
 {
-    public bool Mutes(int bar) => bar >= 0 && bar % (Audible + Silent) >= Audible;
+    public bool Mutes(int bar) => bar % (Audible + Silent) >= Audible;
 }
 
 /// <summary>Рисунок клика. О темпе и времени не знает.</summary>
-public sealed record ClickTrack(TimeSignature Time, ClickDivision Division, bool Accent, int CountInBars = 0, Muting? Muting = null)
+/// <param name="FirstBar">Такт, перед которым идёт отсчёт.</param>
+/// <param name="EndBar">Такт, с которого клика уже нет. Без него клик бесконечный.</param>
+public sealed record ClickTrack(
+    TimeSignature Time,
+    ClickDivision Division,
+    bool Accent,
+    int CountInBars = 0,
+    Muting? Muting = null,
+    int FirstBar = 0,
+    int? EndBar = null)
 {
-    public int StartTick => -CountInBars * Time.BarTicks;
+    public int StartTick => (FirstBar - CountInBars) * Time.BarTicks;
 
     // В размерах на восьмые четверть не попадает в доли такта, поэтому реже восьмых клик не бывает.
     private int Step => Time.Unit == 8
@@ -32,9 +41,9 @@ public sealed record ClickTrack(TimeSignature Time, ClickDivision Division, bool
     /// <summary>Клики от <paramref name="from"/> включительно до <paramref name="to"/>, не включая его.</summary>
     public IEnumerable<Click> Between(double from, double to)
     {
-        for (var bar = (int)Math.Floor(Math.Max(from, StartTick) / Time.BarTicks); bar * Time.BarTicks < to; bar++)
+        for (var bar = (int)Math.Floor(Math.Max(from, StartTick) / Time.BarTicks); bar * Time.BarTicks < to && !(bar >= EndBar); bar++)
         {
-            if (Muting?.Mutes(bar) is true)
+            if (bar >= FirstBar && Muting?.Mutes(bar) is true)
             {
                 continue;
             }

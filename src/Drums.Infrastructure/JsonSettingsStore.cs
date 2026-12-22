@@ -48,7 +48,13 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
 
     private static string? Problem(SettingsFile file)
     {
-        var pads = file.Pads ?? [];
+        return PadsProblem(file.Pads ?? [], file.Pedal)
+            ?? (file.Draft is { } draft ? PadsProblem(draft.Pads ?? [], draft.Pedal) : null)
+            ?? OtherProblem(file);
+    }
+
+    private static string? PadsProblem(List<PadLine> pads, PedalRange? pedal)
+    {
         if (pads.FirstOrDefault(pad => pad.Note is < 0 or > 127) is { } outside)
         {
             return $"нота {outside.Note} вне диапазона 0-127";
@@ -57,6 +63,23 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         if (pads.GroupBy(pad => pad.Note).FirstOrDefault(group => group.Count() > 1) is { } repeated)
         {
             return $"нота {repeated.Key} назначена дважды";
+        }
+
+        return pedal is not null && pedal.Closed == pedal.Open
+            ? "у педали совпадают закрытое и открытое положения"
+            : null;
+    }
+
+    private static string? OtherProblem(SettingsFile file)
+    {
+        if (!Enum.IsDefined(file.Level))
+        {
+            return "неизвестный уровень точности";
+        }
+
+        if (file.Latency?.Values.Any(ms => ms is < CalibrationDesk.MinMs or > CalibrationDesk.MaxMs) is true)
+        {
+            return $"поправка задержки должна быть от {CalibrationDesk.MinMs} до {CalibrationDesk.MaxMs} мс";
         }
 
         if (file.Filter is { } filter && (filter.MinVelocity is < 0 or > 127 || filter.RetriggerMs is < 0 or > 1000))
@@ -69,19 +92,27 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
             return "метроном: темп 30-240, громкость 0-100, отсчёт 1-4 такта, размер из 1-16 четвертей или восьмых";
         }
 
-        return file.Pedal is { } pedal && pedal.Closed == pedal.Open
-            ? "у педали совпадают закрытое и открытое положения"
-            : null;
+        return null;
     }
 
     private static AppSettings ToSettings(SettingsFile file) => new(
         file.Device,
-        new DrumKit(
-            (file.Pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
-            file.Pedal),
+        ToKit(file.Pads, file.Pedal),
         file.Click,
         file.Filter ?? FilterSettings.Default,
-        file.Metronome is { } metronome ? ToMetronome(metronome) : MetronomeSettings.Default);
+        file.Metronome is { } metronome ? ToMetronome(metronome) : MetronomeSettings.Default)
+    {
+        Level = file.Level,
+        Latency = (file.Latency ?? []).ToImmutableSortedDictionary(),
+        Draft = file.Draft is { } draft ? new SetupDraft(ToKit(draft.Pads, draft.Pedal), draft.Step) : null,
+    };
+
+    private static DrumKit ToKit(List<PadLine>? pads, PedalRange? pedal) => new(
+        (pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
+        pedal);
+
+    private static List<PadLine> ToLines(DrumKit kit) =>
+        [.. kit.Pads.Select(entry => new PadLine(entry.Key, entry.Value.Drum, entry.Value.Zone, entry.Value.Opening))];
 
     private static MetronomeSettings ToMetronome(MetronomeLine line) => new(
         line.Tempo, new TimeSignature(line.Beats, line.Unit), line.Division, line.Accent, line.Volume, line.CountInBars, line.Source, line.AudioOutput);
@@ -89,10 +120,13 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
     private static SettingsFile ToFile(AppSettings settings) => new()
     {
         Device = settings.Device,
-        Pads = [.. settings.Kit.Pads.Select(entry => new PadLine(entry.Key, entry.Value.Drum, entry.Value.Zone, entry.Value.Opening))],
+        Pads = ToLines(settings.Kit),
         Pedal = settings.Kit.Pedal,
         Click = settings.Click,
         Filter = settings.Filter,
+        Level = settings.Level,
+        Latency = new Dictionary<string, int>(settings.Latency),
+        Draft = settings.Draft is { } draft ? new DraftLine(draft.Step, ToLines(draft.Kit), draft.Kit.Pedal) : null,
         Metronome = new MetronomeLine(
             settings.Metronome.Tempo,
             settings.Metronome.Time.Beats,
@@ -118,7 +152,15 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         public FilterSettings? Filter { get; init; }
 
         public MetronomeLine? Metronome { get; init; }
+
+        public HitLevel Level { get; init; }
+
+        public Dictionary<string, int>? Latency { get; init; }
+
+        public DraftLine? Draft { get; init; }
     }
+
+    private sealed record DraftLine(int Step, List<PadLine>? Pads, PedalRange? Pedal);
 
     private sealed record MetronomeLine(
         int Tempo = 80,

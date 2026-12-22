@@ -7,8 +7,7 @@ namespace Drums.Infrastructure;
 
 public sealed class MidiModuleSound : IModuleSound
 {
-    public IReadOnlyList<MidiPort> List() =>
-        [.. OutputEndpoint.GetAll().Select(endpoint => new MidiPort(endpoint.Id, endpoint.Name))];
+    public IReadOnlyList<MidiPort> List() => MidiPorts.Of(OutputEndpoint.GetAll());
 
     public PlayResult Play(string portId, ModuleNote note)
     {

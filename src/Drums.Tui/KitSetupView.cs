@@ -101,6 +101,11 @@ public static class KitSetupView
             "[bold]Сохранить настройку?[/]",
             "[grey]Enter - сохранить, 0 - выйти без сохранения, Esc - вернуться[/]",
         ],
+        AskResume ask =>
+        [
+            $"[bold]Осталась незаконченная настройка[/], вы остановились на зоне «{KitSetup.Steps[Math.Clamp(ask.Draft.Step, 0, KitSetup.Steps.Count - 1)].Title}»",
+            "[grey]Enter - продолжить, 0 - начать заново, Esc - выйти[/]",
+        ],
         SetupClosed closed => [closed.Save ? "[green]Настройка сохранена[/]" : "Настройка не изменена"],
     };
 

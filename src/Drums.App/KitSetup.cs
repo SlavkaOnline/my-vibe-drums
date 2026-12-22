@@ -26,9 +26,13 @@ public sealed record Reviewing;
 
 public sealed record AskSave;
 
-public sealed record SetupClosed(bool Save);
+/// <summary>Осталась незаконченная настройка, ждём решения, продолжать ли её.</summary>
+public sealed record AskResume(SetupDraft Draft);
 
-public union SetupStage(Listening, ConfirmReplace, Reviewing, AskSave, SetupClosed);
+/// <param name="Draft">Незаконченная настройка, к которой игрок решил вернуться позже.</param>
+public sealed record SetupClosed(bool Save, SetupDraft? Draft = null);
+
+public union SetupStage(Listening, ConfirmReplace, Reviewing, AskSave, AskResume, SetupClosed);
 
 public sealed record Silence;
 
@@ -40,6 +44,9 @@ public sealed record HeardPedal(PedalRange Range, int Now);
 public union SetupReading(Silence, HeardNotes, HeardPedal);
 
 public enum SetupKey { Confirm, ConfirmAll, Replay, Clear, Next, Previous, Leave }
+
+/// <param name="Step">Номер зоны, на которой остановились.</param>
+public sealed record SetupDraft(DrumKit Kit, int Step);
 
 /// <summary>Настройка установки. Зона меняется только после подтверждения игрока.</summary>
 public sealed record KitSetup(
@@ -80,8 +87,18 @@ public sealed record KitSetup(
     private static Listening FreshWalk { get; } = new(MonitorState.Empty, WalkThrough: true);
 
     /// <summary>Пустая установка настраивается подряд, настроенная открывается списком.</summary>
-    public static KitSetup Start(DrumKit kit, FilterSettings? filter = null) =>
-        new(kit, kit, 0, kit.IsEmpty ? FreshWalk : new Reviewing(), null, null, HitFilter.Start(filter ?? FilterSettings.Default), 0, IsConnected: true);
+    public static KitSetup Start(DrumKit kit, FilterSettings? filter = null, SetupDraft? draft = null) =>
+        new(kit, kit, 0, draft is not null ? new AskResume(draft) : FirstStage(kit), null, null, HitFilter.Start(filter ?? FilterSettings.Default), 0, IsConnected: true);
+
+    private static SetupStage FirstStage(DrumKit kit) => kit.IsEmpty ? FreshWalk : new Reviewing();
+
+    /// <summary>Что сохранить, чтобы продолжить после внезапного закрытия.</summary>
+    public SetupDraft? Draft => Stage switch
+    {
+        AskResume ask => ask.Draft,
+        SetupClosed closed => closed.Draft,
+        _ => HasChanges ? new SetupDraft(Kit, Selected) : null,
+    };
 
     public SetupStep Step => Steps[Selected];
 
@@ -129,6 +146,18 @@ public sealed record KitSetup(
             SetupKey.Confirm => this with { Stage = new SetupClosed(Save: true) },
             SetupKey.Clear => this with { Stage = new SetupClosed(Save: false) },
             SetupKey.Leave => this with { Stage = new Reviewing() },
+            _ => this,
+        },
+        AskResume ask => key switch
+        {
+            SetupKey.Confirm => this with
+            {
+                Kit = ask.Draft.Kit,
+                Selected = Math.Clamp(ask.Draft.Step, 0, Steps.Count - 1),
+                Stage = FirstStage(Original),
+            },
+            SetupKey.Clear => this with { Stage = FirstStage(Original) },
+            SetupKey.Leave => this with { Stage = new SetupClosed(Save: false, ask.Draft) },
             _ => this,
         },
         SetupClosed => this,

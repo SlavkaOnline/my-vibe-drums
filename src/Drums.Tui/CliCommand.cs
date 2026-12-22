@@ -12,11 +12,13 @@ public sealed record SetUpKit(string? Device);
 
 public sealed record OpenMetronome;
 
+public sealed record CalibrateLatency;
+
 public sealed record PlayNote(int Note, string? Device);
 
 public sealed record ShowHelp(string? Problem);
 
-public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, PlayNote, ShowHelp)
+public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, CalibrateLatency, PlayNote, ShowHelp)
 {
     public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
     {
@@ -24,6 +26,7 @@ public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit,
         ["help" or "--help" or "-h"] => new ShowHelp(null),
         ["lessons"] => new ShowLessons(),
         ["metronome"] => new OpenMetronome(),
+        ["latency"] => new CalibrateLatency(),
         ["devices"] => new ShowDevices(),
         ["monitor"] => new WatchMidi(null),
         ["monitor", var device] => new WatchMidi(device),

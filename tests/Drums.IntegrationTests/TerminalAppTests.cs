@@ -119,7 +119,7 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
-    public async Task Отказ_от_сохранения_не_создаёт_файл()
+    public async Task Отказ_от_сохранения_не_меняет_раскладку()
     {
         using var kit = new VirtualDrumKit();
         var running = Run("setup", kit.Name);
@@ -134,7 +134,9 @@ public sealed class TerminalAppTests : IDisposable
         _keyboard.Press(ConsoleKey.D0);
 
         Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
-        Assert.IsType<SettingsMissing>(Settings.Load().Value);
+        var kept = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.True(kept.Kit.IsEmpty);
+        Assert.Null(kept.Draft);
     }
 
     [Fact]
@@ -156,6 +158,60 @@ public sealed class TerminalAppTests : IDisposable
 
         Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
         Assert.Single(Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings.Kit.Pads);
+    }
+
+    [Fact]
+    public async Task Подтверждённая_зона_сохраняется_сразу_и_настройка_продолжается_после_закрытия()
+    {
+        using var kit = new VirtualDrumKit();
+        var interrupted = Run("setup", kit.Name);
+        await Shows("Бочка: ударьте");
+        kit.Strike(36);
+        await Shows("нота 36");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Малый, центр: ударьте");
+
+        // Терминал закрыли: программа ничего не успела сохранить на выходе.
+        var left = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.True(left.Kit.IsEmpty);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.D0);
+        await interrupted.WaitAsync(Patience, TestContext.Current.CancellationToken);
+        Settings.Save(left);
+
+        var resumed = Run("setup", kit.Name);
+        await Shows("Осталась незаконченная настройка");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("Малый, центр: ударьте", after: "Осталась незаконченная настройка");
+        kit.Strike(38);
+        await Shows("Слышу: нота 38");
+        _keyboard.Press(ConsoleKey.Enter);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Enter);
+        await resumed.WaitAsync(Patience, TestContext.Current.CancellationToken);
+
+        var saved = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.Equal([new(36, new Pad(Drum.Kick)), new(38, new Pad(Drum.Snare))], saved.Kit.Pads);
+        Assert.Null(saved.Draft);
+    }
+
+    [Fact]
+    public async Task Поправка_задержки_вводится_вручную_и_сохраняется_для_выхода()
+    {
+        using var kit = new VirtualDrumKit();
+        Settings.Save(AppSettings.Default with { Device = kit.Name, Metronome = MetronomeSettings.Default with { AudioOutput = "Мой выход" } });
+        var running = Run("latency");
+
+        await Shows("Калибровка задержки");
+        _keyboard.Press(ConsoleKey.RightArrow);
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("2 мс");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        Assert.Equal(2, Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings.LatencyMs("Мой выход"));
     }
 
     [Fact]

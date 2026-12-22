@@ -37,9 +37,7 @@ public sealed class MetronomeDesk : IDisposable
     private readonly IClock _clock;
     private readonly IClickOutputs _outputs;
     private readonly IModuleSound _module;
-    private readonly ImmutableList<AudioOutput> _audio;
-    private readonly MidiPort? _port;
-    private readonly string? _kitAudio;
+    private readonly ClickRoute _route;
 
     private MetronomeSettings _settings;
     private ModuleNote? _click;
@@ -47,22 +45,13 @@ public sealed class MetronomeDesk : IDisposable
     private MetronomeStage _stage = new Adjusting();
     private string? _problem;
     private bool _resume;
-    private Session? _session;
-
-    private sealed record Session(IClickOutput Output, Metronome Metronome, CancellationTokenSource Stop, Task Running);
+    private RunningMetronome? _session;
 
     public MetronomeDesk(IClock clock, IClickOutputs outputs, IModuleSound module, AppSettings settings)
     {
         (_clock, _outputs, _module) = (clock, outputs, module);
         (_settings, _click) = (settings.Metronome, settings.Click);
-        _audio = [.. outputs.AudioOutputs()];
-
-        var ports = module.List();
-        _port = settings.Device is { } device
-            ? KitNames.Closest(ports, port => port.Name, device)
-            : ports.FirstOrDefault(port => KitNames.Closest(_audio, output => output.Name, port.Name) is not null)
-                ?? (ports.Count == 1 ? ports[0] : null);
-        _kitAudio = (settings.Device ?? _port?.Name) is { } kit ? KitNames.Closest(_audio, output => output.Name, kit)?.Name : null;
+        _route = new ClickRoute(outputs, module, settings.Device);
     }
 
     public MetronomeState State
@@ -79,8 +68,7 @@ public sealed class MetronomeDesk : IDisposable
         }
     }
 
-    private string? AudioName =>
-        _settings.AudioOutput ?? _kitAudio ?? (_audio.Find(output => output.IsDefault) ?? _audio.FirstOrDefault())?.Name;
+    private string? AudioName => _route.AudioName(_settings);
 
     private string Sound => _settings.Source is ClickSource.Module
         ? $"MIDI-нота {_click?.Note}, играет модуль"
@@ -171,8 +159,8 @@ public sealed class MetronomeDesk : IDisposable
     /// <summary>Выбор идёт по звуковым выходам, а после последнего стоит MIDI-нота модуля.</summary>
     private void ChangeSound(int by)
     {
-        var current = _settings.Source is ClickSource.Module ? _audio.Count : _audio.FindIndex(output => output.Name == AudioName);
-        var next = Math.Clamp(current + by, 0, _audio.Count);
+        var current = _settings.Source is ClickSource.Module ? _route.Audio.Count : _route.Audio.FindIndex(output => output.Name == AudioName);
+        var next = Math.Clamp(current + by, 0, _route.Audio.Count);
         if (next == current)
         {
             return;
@@ -180,9 +168,9 @@ public sealed class MetronomeDesk : IDisposable
 
         var playing = _session is not null;
         Silence();
-        if (next < _audio.Count)
+        if (next < _route.Audio.Count)
         {
-            _settings = _settings with { Source = ClickSource.Computer, AudioOutput = _audio[next].Name };
+            _settings = _settings with { Source = ClickSource.Computer, AudioOutput = _route.Audio[next].Name };
             if (playing)
             {
                 Play();
@@ -198,11 +186,11 @@ public sealed class MetronomeDesk : IDisposable
     private void Try(ModuleNote note)
     {
         _stage = new Adjusting();
-        if (_port is null)
+        if (_route.Port is null)
         {
             Resume("MIDI-выход установки не найден. Подключите модуль и откройте метроном заново.");
         }
-        else if (_module.Play(_port.Id, note) is NoteSent)
+        else if (_module.Play(_route.Port.Id, note) is NoteSent)
         {
             _stage = new TryingModule(note);
         }
@@ -251,7 +239,7 @@ public sealed class MetronomeDesk : IDisposable
 
     private void Play()
     {
-        if (Target() is not { } target)
+        if (_route.Target(_settings, _click) is not { } target)
         {
             _problem = _settings.Source is ClickSource.Module ? "MIDI-выход установки не найден" : "Нет звуковых выходов";
             return;
@@ -260,10 +248,7 @@ public sealed class MetronomeDesk : IDisposable
         switch (_outputs.Open(target))
         {
             case ClickReady ready:
-                var metronome = new Metronome(_clock, ready.Output);
-                metronome.Start(Track, _settings.Tempo, _settings.Volume);
-                var stop = new CancellationTokenSource();
-                _session = new Session(ready.Output, metronome, stop, Task.Run(() => metronome.RunAsync(stop.Token)));
+                _session = new RunningMetronome(_clock, ready.Output, Track, _settings.Tempo, _settings.Volume);
                 break;
             case ClickUnavailable unavailable:
                 _problem = unavailable.Reason;
@@ -271,25 +256,10 @@ public sealed class MetronomeDesk : IDisposable
         }
     }
 
-    private ClickTarget? Target() => _settings.Source switch
-    {
-        ClickSource.Module => _port is not null && _click is not null ? new ModuleClick(_port.Id, _click) : null,
-        _ => AudioName is { } name ? new AudioClick(name) : null,
-    };
-
     private void Silence()
     {
-        if (_session is not { } session)
-        {
-            return;
-        }
-
+        _session?.Dispose();
         _session = null;
-        session.Stop.Cancel();
-        session.Running.Wait();
-        session.Metronome.Stop();
-        session.Output.Dispose();
-        session.Stop.Dispose();
     }
 
     private static T Step<T>(ImmutableList<T> values, T current, int by) =>

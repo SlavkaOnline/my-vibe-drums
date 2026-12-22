@@ -170,6 +170,31 @@ public sealed class KitSetupTests
         Assert.EndsWith(label, step.Title);
     }
 
+    [Fact]
+    public void Незаконченную_настройку_можно_продолжить_с_того_же_места()
+    {
+        var stopped = Hit(Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm), 38).Press(SetupKey.Confirm);
+
+        var asked = KitSetup.Start(DrumKit.Empty, draft: stopped.Draft);
+        var resumed = asked.Press(SetupKey.Confirm);
+
+        Assert.True(asked.Kit.IsEmpty);
+        Assert.Equal(stopped.Kit.Pads, resumed.Kit.Pads);
+        Assert.Equal("Малый, обод", resumed.Step.Title);
+        Assert.IsType<Listening>(resumed.Stage.Value);
+    }
+
+    [Fact]
+    public void Черновик_живёт_пока_игрок_не_решит_его_судьбу()
+    {
+        var draft = Hit(KitSetup.Start(DrumKit.Empty), 36).Press(SetupKey.Confirm).Draft;
+        var asked = KitSetup.Start(DrumKit.Empty, draft: draft);
+
+        Assert.Equal(draft, asked.Draft);
+        Assert.Equal(draft, asked.Press(SetupKey.Leave).Draft);
+        Assert.Null(asked.Press(SetupKey.Clear).Draft);
+    }
+
     private static KitSetup At(string title)
     {
         var setup = KitSetup.Start(DrumKit.Empty);
