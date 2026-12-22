@@ -26,6 +26,7 @@ public sealed class TerminalApp(
         WatchMidi watch => await WithSettings(settings => WithInput(watch.Device, settings, MonitorAsync)),
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
         OpenMetronome => await WithSettings(MetronomeAsync),
+        CalibrateLatency => await WithSettings(settings => WithInput(null, settings, input => CalibrateAsync(input, settings))),
         PlayNote play => Click(play),
         ShowHelp help => Help(help),
     };
@@ -43,12 +44,13 @@ public sealed class TerminalApp(
         const string setup = "Настройка установки";
         const string monitor = "Монитор MIDI";
         const string metronome = "Метроном";
+        const string latency = "Калибровка задержки";
         const string filter = "Фильтр ложных ударов";
         const string exit = "Выход";
 
         while (true)
         {
-            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, metronome, setup, filter, monitor, exit));
+            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, metronome, setup, latency, filter, monitor, exit));
             switch (choice)
             {
                 case lessons:
@@ -62,6 +64,9 @@ public sealed class TerminalApp(
                     break;
                 case monitor:
                     await RunAsync(new WatchMidi(null));
+                    break;
+                case latency:
+                    await RunAsync(new CalibrateLatency());
                     break;
                 case metronome:
                     await RunAsync(new OpenMetronome());
@@ -117,6 +122,7 @@ public sealed class TerminalApp(
             drums                             меню
             drums lessons                     список уроков и ошибки в файлах
             drums metronome                   метроном и проверка клика
+            drums latency                     калибровка задержки
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств
@@ -218,7 +224,7 @@ public sealed class TerminalApp(
 
     private async Task<int> SetUpAsync(IDrumInput input, AppSettings settings)
     {
-        var setup = KitSetup.Start(settings.Kit, settings.Filter);
+        var setup = KitSetup.Start(settings.Kit, settings.Filter, settings.Draft);
         var closed = await console.Live(KitSetupView.Render(input.Port, setup)).StartAsync(async live =>
         {
             live.Refresh();
@@ -237,6 +243,12 @@ public sealed class TerminalApp(
 
                 if (next != setup)
                 {
+                    // Каждая подтверждённая зона переживает внезапное закрытие терминала.
+                    if (next.Draft != setup.Draft && next.Stage is not SetupClosed { Save: true })
+                    {
+                        settingsStore.Save(settings with { Draft = next.Draft });
+                    }
+
                     setup = next;
                     live.UpdateTarget(KitSetupView.Render(input.Port, setup));
                 }
@@ -252,7 +264,7 @@ public sealed class TerminalApp(
 
         if (closed.Save)
         {
-            settingsStore.Save(settings with { Device = input.Port.Name, Kit = setup.Kit });
+            settingsStore.Save(settings with { Device = input.Port.Name, Kit = setup.Kit, Draft = null });
         }
 
         return Success;
@@ -311,6 +323,57 @@ public sealed class TerminalApp(
 
         return Success;
     }
+
+    private async Task<int> CalibrateAsync(IDrumInput input, AppSettings settings)
+    {
+        using var desk = new CalibrationDesk(clock, input, clicks, sound, settings);
+        var state = desk.State;
+        await console.Live(CalibrationView.Render(state)).StartAsync(async live =>
+        {
+            live.Refresh();
+            while (true)
+            {
+                desk.Refresh();
+                while (keyboard.TryRead() is { } pressed)
+                {
+                    if (pressed is ConsoleKey.Escape)
+                    {
+                        return;
+                    }
+
+                    if (ToCalibrationKey(pressed) is { } key)
+                    {
+                        desk.Press(key);
+                    }
+                }
+
+                var next = desk.State;
+                if (next != state)
+                {
+                    state = next;
+                    live.UpdateTarget(CalibrationView.Render(state));
+                }
+
+                await Task.Delay(Frame);
+            }
+        });
+
+        if (desk.Settings.LatencyMs(state.Output) != settings.LatencyMs(state.Output))
+        {
+            settingsStore.Save(desk.Settings);
+        }
+
+        return Success;
+    }
+
+    private static CalibrationKey? ToCalibrationKey(ConsoleKey key) => key switch
+    {
+        ConsoleKey.LeftArrow => CalibrationKey.Less,
+        ConsoleKey.RightArrow => CalibrationKey.More,
+        ConsoleKey.Spacebar => CalibrationKey.Toggle,
+        ConsoleKey.Enter => CalibrationKey.Accept,
+        _ => null,
+    };
 
     private static MetronomeKey? ToMetronomeKey(ConsoleKey key) => key switch
     {

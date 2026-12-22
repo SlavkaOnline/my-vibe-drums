@@ -19,6 +19,18 @@ public sealed class Metronome(IClock clock, IClickOutput output)
 
     private sealed record Playing(ClickTrack Track, Timeline Timeline, int Volume, double ScheduledTo);
 
+    /// <summary>Нет, когда метроном стоит.</summary>
+    public Timeline? Timeline
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _playing?.Timeline;
+            }
+        }
+    }
+
     public MetronomePosition? Position
     {
         get
@@ -38,15 +50,18 @@ public sealed class Metronome(IClock clock, IClickOutput output)
         }
     }
 
-    public void Start(ClickTrack track, double tempo, int volume)
+    /// <returns>Когда какая доля прозвучит.</returns>
+    public Timeline Start(ClickTrack track, double tempo, int volume)
     {
+        var timeline = Timeline.Start(clock.Now + Lead, track.StartTick, tempo);
         lock (_gate)
         {
             output.Cancel();
-            _playing = new Playing(track, Timeline.Start(clock.Now + Lead, track.StartTick, tempo), volume, track.StartTick);
+            _playing = new Playing(track, timeline, volume, track.StartTick);
         }
 
         Pump();
+        return timeline;
     }
 
     /// <summary>Меняет темп, рисунок и громкость без остановки, начиная с ещё не отданных кликов.</summary>

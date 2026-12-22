@@ -50,9 +50,16 @@ internal sealed class VirtualDrumKit : IDisposable
 
     private void OnEndpointAdded(object? sender, EndpointAddedRemovedEventArgs args)
     {
-        if (args.Endpoint is InputEndpoint && args.Endpoint.Name == Name)
+        try
         {
-            _noticed.TrySetResult();
+            if (args.Endpoint is InputEndpoint && args.Endpoint.Name == Name)
+            {
+                _noticed.TrySetResult();
+            }
+        }
+        catch (MidiException)
+        {
+            // Установка соседнего теста уже исчезла. Исключение отсюда остановило бы наблюдатель для всех.
         }
     }
 }
