@@ -104,7 +104,7 @@ public sealed class TerminalApp(
         foreach (var lesson in lessons)
         {
             var hash = lesson.ContentHash();
-            if (practices.FirstOrDefault(practice => practice.LessonId == lesson.Id && practice.ContentHash == hash) is { } found)
+            if (practices.FirstOrDefault(practice => practice.LessonId == lesson.Id && practice.ContentHash == hash && practice.Kind is not PracticeKind.Wait) is { } found)
             {
                 last[lesson.Id] = found;
             }

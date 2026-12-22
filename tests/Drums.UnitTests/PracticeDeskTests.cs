@@ -107,6 +107,20 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
+    public void Waiting_needs_no_click_output()
+    {
+        using var desk = Open(_settings);
+        Press(desk, PracticeKey.Setup, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Right);
+        Assert.Equal([PlanField.Loop, PlanField.Wait], desk.State.Plan.Fields);
+        Assert.Equal(new WaitForNotes(0, 1, 1), desk.State.Plan.Mode.Value);
+
+        desk.Press(PracticeKey.Toggle);
+
+        Assert.IsType<PlayingLesson>(desk.State.Run?.Stage.Value);
+        Assert.Empty(_outputs.Opened);
+    }
+
+    [Fact]
     public void Stopping_during_count_in_saves_nothing()
     {
         using (var desk = Open(_settings))

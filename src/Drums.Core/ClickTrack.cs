@@ -9,9 +9,10 @@ public enum ClickKind { Accent, Beat, Subdivision }
 public sealed record Click(int Tick, ClickKind Kind);
 
 /// <summary>Чередование тактов с кликом и без него.</summary>
-public sealed record Muting(int Audible, int Silent)
+/// <param name="FirstBar">Такт, с которого идёт счёт. Первыми всегда звучат такты с кликом.</param>
+public sealed record Muting(int Audible, int Silent, int FirstBar = 0)
 {
-    public bool Mutes(int bar) => bar % (Audible + Silent) >= Audible;
+    public bool Mutes(int bar) => bar >= FirstBar && (bar - FirstBar) % (Audible + Silent) >= Audible;
 }
 
 /// <summary>Рисунок клика. О темпе и времени не знает.</summary>

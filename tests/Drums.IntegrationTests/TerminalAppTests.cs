@@ -294,6 +294,55 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Waiting_for_notes_moves_on_correct_hits_and_does_not_change_the_lesson_result()
+    {
+        using var kit = new VirtualDrumKit();
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(lessons, "a.drum"),
+            "title: Мой бит\ntempo: 200\ntime: 2/4\ngrid: 8\n[1]\nSD | --x- |\nBD | x-x- |",
+            TestContext.Current.CancellationToken);
+
+        // Выхода для клика нет: в этом режиме он не нужен.
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Kit = DrumKit.Empty.Assign(new Pad(Drum.Snare), [38]).Assign(new Pad(Drum.Kick), [36]).Assign(new Pad(Drum.Crash), [49]),
+
+            // Тест бьёт по бочке чаще, чем может человек.
+            Filter = new FilterSettings(0, 0),
+        });
+        var running = Run("play", "a");
+
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.Enter);
+        for (var row = 0; row < 5; row++)
+        {
+            _keyboard.Press(ConsoleKey.DownArrow);
+        }
+
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("без ритма");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("жду: Бочка");
+        kit.Strike(49);
+        await Shows("Не тот барабан: Крэш");
+        kit.Strike(36);
+        await Shows("жду: Малый, Бочка");
+        kit.Strike(38);
+        kit.Strike(36);
+        await Shows("Разбор закончен. Неверных ударов: 1");
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+
+        Assert.Equal(0, await Run("history"));
+        Assert.Matches("Мой бит.*разбор нот", _screen.Text);
+        Assert.Equal(0, await Run("lessons"));
+        Assert.Matches("Мой бит.*не сыгран", _screen.Text);
+    }
+
+    [Fact]
     public async Task Lesson_without_kit_setup_explains_what_to_do()
     {
         var running = Run("play", "01-single-strokes");

@@ -52,7 +52,7 @@ public sealed class PracticeDesk : IDisposable
     private volatile PracticeOutcome? _outcome;
     private bool _outcomeClosed;
     private string? _problem;
-    private PracticeSession? _session;
+    private IPracticeSession? _session;
     private IDrumInput? _input;
     private IClickOutput? _output;
     private CancellationTokenSource? _stop;
@@ -113,7 +113,7 @@ public sealed class PracticeDesk : IDisposable
                 break;
             case PracticeKey.Setup when !isActive:
                 _outcomeClosed = true;
-                _selected = PlanField.Tempo;
+                _selected = _plan.Fields[0];
                 break;
             case PracticeKey.Stop:
                 _session?.Stop();
@@ -159,6 +159,17 @@ public sealed class PracticeDesk : IDisposable
             return;
         }
 
+        if (_plan.Mode is WaitForNotes wait)
+        {
+            if (Connect() is { } kit)
+            {
+                _input = kit;
+                Run(new WaitingSession(kit, _lesson, wait, _plan.Tempo, _settings.Kit, _settings.Filter));
+            }
+
+            return;
+        }
+
         if (new ClickRoute(_outputs, _module, _settings.Device).Target(_settings.Metronome, _settings.Click) is not { } target)
         {
             _problem = "Клику негде звучать. Выберите звук в метрономе.";
@@ -176,25 +187,30 @@ public sealed class PracticeDesk : IDisposable
             case ClickReady ready:
                 _output = ready.Output;
                 var latency = TimeSpan.FromMilliseconds(_settings.LatencyMs(ClickRoute.LatencyKey(target)));
-                _session = new PracticeSession(_clock, input, new EchoTracker(ready.Output, target), _lesson, new PracticeOptions(
-                    _plan.Tempo, HitWindows.Of(_plan.Level), Settings.Metronome, latency, _settings.Kit, _settings.Filter)
+                Run(new PracticeSession(_clock, input, new EchoTracker(ready.Output, target), _lesson, new PracticeOptions(
+                    _plan.Tempo, HitWindows.Of(_plan.Level), Settings.Metronome, latency, _settings.Kit, _settings.Filter, _plan.Muting)
                 {
                     Mode = _plan.Mode,
-                });
-                _stop = new CancellationTokenSource();
-                var (session, stop) = (_session, _stop.Token);
-                var (mode, windows) = (_plan.Mode, HitWindows.Of(_plan.Level));
-                _running = Task.Run(async () =>
-                {
-                    await session.RunAsync(stop);
-                    session.Stop();
-                    _outcome = Conclude(session.Snapshot, mode, windows);
-                });
+                }));
                 break;
             case ClickUnavailable unavailable:
                 _problem = unavailable.Reason;
                 break;
         }
+    }
+
+    private void Run(IPracticeSession session)
+    {
+        _session = session;
+        _stop = new CancellationTokenSource();
+        var stop = _stop.Token;
+        var (mode, windows) = (_plan.Mode, HitWindows.Of(_plan.Level));
+        _running = Task.Run(async () =>
+        {
+            await session.RunAsync(stop);
+            session.Stop();
+            _outcome = Conclude(session.Snapshot, mode, windows);
+        });
     }
 
     /// <summary>Подводит итог и сохраняет его. К этому времени игра закончена, и диск ей не мешает.</summary>
@@ -207,7 +223,7 @@ public sealed class PracticeDesk : IDisposable
         }
 
         var hash = _lesson.ContentHash();
-        var previous = _history.Load(_lesson.Id) is HistoryLoaded loaded ? loaded.Practices.Find(past => past.ContentHash == hash) : null;
+        var previous = mode is not WaitForNotes && _history.Load(_lesson.Id) is HistoryLoaded loaded ? loaded.Practices.Find(past => past.ContentHash == hash && past.Kind is not PracticeKind.Wait) : null;
         var saving = _history.Save(new PracticeRecord(_time.GetUtcNow(), _lesson, mode, windows, end.Stage is Finished { Complete: true }, end.Passes));
         return new PracticeOutcome(report, previous, saving is HistoryUnavailable unavailable ? unavailable.Reason : null);
     }
@@ -220,7 +236,7 @@ public sealed class PracticeDesk : IDisposable
             return;
         }
 
-        if (_output!.Problem is not null)
+        if (_output?.Problem is not null)
         {
             _problem = "Звук клика пропал. Остановите урок клавишей Esc и начните заново.";
             return;

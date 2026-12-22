@@ -120,7 +120,7 @@ public sealed class SqlitePracticeHistory(string home) : IPracticeHistory
             past.LessonId,
             past.Title,
             past.ContentHash,
-            Mode = past.IsLoop ? SessionRow.Loop : SessionRow.Whole,
+            Mode = SessionRow.ModeOf(past.Kind),
             past.FromBar,
             past.ToBar,
             PerfectMs = record.Windows.Perfect.TotalMilliseconds,
@@ -214,8 +214,10 @@ public sealed class SqlitePracticeHistory(string home) : IPracticeHistory
 
     private sealed class SessionRow
     {
-        public const string Loop = "loop";
-        public const string Whole = "whole";
+        private const string Loop = "loop";
+        private const string Wait = "wait";
+
+        public static string ModeOf(PracticeKind kind) => kind switch { PracticeKind.Loop => Loop, PracticeKind.Wait => Wait, _ => "whole" };
 
         public long AtMs { get; init; }
         public string LessonId { get; init; } = "";
@@ -234,7 +236,7 @@ public sealed class SqlitePracticeHistory(string home) : IPracticeHistory
         public int Extras { get; init; }
 
         public PastPractice ToPractice() => new(
-            DateTimeOffset.FromUnixTimeMilliseconds(AtMs), LessonId, Title, ContentHash, Mode == Loop, FromBar, ToBar, IsComplete,
+            DateTimeOffset.FromUnixTimeMilliseconds(AtMs), LessonId, Title, ContentHash, Mode switch { Loop => PracticeKind.Loop, Wait => PracticeKind.Wait, _ => PracticeKind.Whole }, FromBar, ToBar, IsComplete,
             Passes, MinTempo, MaxTempo, Notes, Hits, Perfect, Extras);
     }
 }

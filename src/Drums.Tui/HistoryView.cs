@@ -49,16 +49,22 @@ public static class HistoryView
     {
         var what = practice switch
         {
-            { IsLoop: false } => "весь урок",
+            { Kind: PracticeKind.Wait } => $"разбор нот, неверных ударов {practice.Extras}",
+            { Kind: PracticeKind.Whole } => "весь урок",
             { FromBar: var from, ToBar: var to } when from == to => $"такт {from}, проходов {practice.Passes}",
             _ => $"такты {practice.FromBar}-{practice.ToBar}, проходов {practice.Passes}",
         };
-        return practice.IsComplete || practice.IsLoop ? what : $"{what}, не до конца";
+        return practice.IsComplete || practice.Kind is PracticeKind.Loop ? what : $"{what}, не до конца";
     }
 
-    private static string Percent(double? percent)
+    private static string Percent(double? success)
     {
-        var filled = (int)Math.Round((percent ?? 0) / 100 * BarLength);
-        return $"[green]{new string('█', filled)}[/][grey]{new string('░', BarLength - filled)}[/] {percent ?? 0:F0}%";
+        if (success is not { } percent)
+        {
+            return "-";
+        }
+
+        var filled = (int)Math.Round(percent / 100 * BarLength);
+        return $"[green]{new string('█', filled)}[/][grey]{new string('░', BarLength - filled)}[/] {percent:F0}%";
     }
 }

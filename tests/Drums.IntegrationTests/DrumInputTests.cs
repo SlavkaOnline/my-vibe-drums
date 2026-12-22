@@ -98,6 +98,9 @@ public sealed class DrumInputTests
         kit.Strike(38, 110);
         kit.MovePedal(10);
         kit.MovePedal(90);
+
+        // Недошедшие события пропадают вместе с устройством, поэтому сначала должно дойти последнее.
+        Assert.True(SpinWait.SpinUntil(() => monitor.State.Controls.Values.Any(control => control.Last == 90), Patience));
         await kit.UnplugAsync();
         await running.WaitAsync(Patience, TestContext.Current.CancellationToken);
 
