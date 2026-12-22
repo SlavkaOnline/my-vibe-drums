@@ -99,7 +99,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private static void DrawOutcome(CellCanvas canvas, PracticeOutcome outcome, PracticePlan plan, PracticeSnapshot run)
     {
-        const int maxRows = 9;
+        const int maxLimbs = 2;
         const int drumsColumn = 38;
         var report = outcome.Report;
         var y = HeaderRows + 1;
@@ -113,7 +113,14 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             canvas.Write(0, y++, line);
         }
 
+        // При ожидании ноты время ударов не измеряется.
+        foreach (var gap in plan.Waits ? [] : report.Limbs.Take(maxLimbs))
+        {
+            canvas.Write(0, y++, Limbs(gap), gap.Together >= 0.85 * gap.Total ? Tone.Good : Tone.Warning);
+        }
+
         y++;
+        var maxRows = Math.Min(9, canvas.Height - 4 - y);
         canvas.Write(0, y, report.Bars.Count > maxRows ? "Самые слабые такты" : "Такты", Tone.Dim);
         canvas.Write(drumsColumn, y, "Барабаны", Tone.Dim);
         var bars = report.Bars.OrderBy(bar => bar.Value.Percent).Take(maxRows).OrderBy(bar => bar.Key);
@@ -156,6 +163,19 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private static string WaitSummary(PracticeReport report) =>
         $"Разбор закончен. Неверных ударов: {report.Mistakes.Extras}, верных нот: {report.Summary.Hits}";
+
+    private static string Limbs(LimbGap gap)
+    {
+        const double noticeable = 10;
+        var foot = DrumNames.Short(gap.Foot);
+        var habit = gap.MeanGap.TotalMilliseconds switch
+        {
+            >= noticeable and var late => $"{foot.ToLowerInvariant()} позже на {late:F0} мс",
+            <= -noticeable and var early => $"{foot.ToLowerInvariant()} раньше на {-early:F0} мс",
+            _ => gap.Together == gap.Total ? "ровно" : "расходятся в обе стороны",
+        };
+        return $"{foot} и {DrumNames.Short(gap.Hand).ToLowerInvariant()}: вместе {gap.Together} из {gap.Total}, {habit}";
+    }
 
     private static string Mistakes(MistakeCounts counts)
     {

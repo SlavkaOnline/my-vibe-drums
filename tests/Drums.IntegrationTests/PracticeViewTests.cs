@@ -115,6 +115,28 @@ public sealed class PracticeViewTests
         Assert.DoesNotContain("Крэш 2", Render(Beat, tick: 0));
     }
 
+    [Theory]
+    [InlineData(25, 45, "Бочка и малый: вместе 1 из 2, бочка позже на 35 мс")]
+    [InlineData(-40, -40, "Бочка и малый: вместе 0 из 2, бочка раньше на 40 мс")]
+    [InlineData(5, -5, "Бочка и малый: вместе 2 из 2, ровно")]
+    [InlineData(40, -40, "Бочка и малый: вместе 0 из 2, расходятся в обе стороны")]
+    public void Outcome_tells_how_the_foot_goes_with_the_hand(int first, int second, string expected)
+    {
+        var lesson = Parse("[1]\nSD | x-x- ---- |\nBD | x-x- ---- |");
+        var score = Score.Start(lesson, HitWindows.Of(HitLevel.Beginner), place => lesson.TimeOf(0, place, 60))
+            .Strike(Hit(0, Drum.Snare)).Strike(Hit(first, Drum.Kick)).Strike(Hit(1000, Drum.Snare)).Strike(Hit(1000 + second, Drum.Kick));
+        var pass = new PassResult(0, 60, true, false, score);
+        var run = new PracticeSnapshot(lesson, 60, new Finished(true), 48, 0, score) { Passes = [pass] };
+        var outcome = new PracticeOutcome(PracticeReport.Of(lesson.Time, [pass]), null, null);
+
+        string Frame(PracticePlan plan) => new PracticeView(lesson, ScoreGlyphs.Unicode)
+            .Render(new(lesson, plan, true, [], run, null) { Outcome = outcome, ShowsOutcome = true }, 80, 23).ToString();
+
+        var plan = PracticePlan.For(lesson, AppSettings.Default);
+        Assert.Contains(expected, Frame(plan));
+        Assert.DoesNotContain("вместе", Frame(plan with { Waits = true }));
+    }
+
     [Fact]
     public void Picked_bars_are_highlighted_among_the_others()
     {
