@@ -263,9 +263,9 @@ public sealed class TerminalApp(
         ConsoleKey.Enter => SetupKey.Confirm,
         ConsoleKey.Tab => SetupKey.ConfirmAll,
         ConsoleKey.Spacebar => SetupKey.Replay,
-        ConsoleKey.Backspace or ConsoleKey.Delete => SetupKey.Clear,
-        ConsoleKey.DownArrow => SetupKey.Next,
-        ConsoleKey.UpArrow => SetupKey.Previous,
+        ConsoleKey.D0 or ConsoleKey.NumPad0 => SetupKey.Clear,
+        ConsoleKey.DownArrow or ConsoleKey.RightArrow => SetupKey.Next,
+        ConsoleKey.UpArrow or ConsoleKey.LeftArrow or ConsoleKey.Backspace => SetupKey.Previous,
         ConsoleKey.Escape => SetupKey.Leave,
         _ => null,
     };
