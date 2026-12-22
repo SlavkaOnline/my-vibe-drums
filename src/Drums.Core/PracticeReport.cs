@@ -22,6 +22,9 @@ public sealed record PracticeReport(
     ImmutableSortedDictionary<Drum, PlaceReport> Drums,
     int? WorstBar)
 {
+    /// <summary>Рука и нога на одной доле. Пусто, если в уроке они нигде не сошлись.</summary>
+    public ImmutableList<LimbGap> Limbs { get; init; } = [];
+
     private const int EnoughMistakes = 2;
     private const double GoodPercent = 85;
 
@@ -41,7 +44,10 @@ public sealed record PracticeReport(
                 extras.Count),
             bars,
             Places(notes, note => note.Note.Pad.Drum, extras.Select(extra => extra.Pad is KnownPad known ? known.Pad.Drum : (Drum?)null).OfType<Drum>()),
-            bars.Count > 1 && worst is [var (bar, _)] ? bar : null);
+            bars.Count > 1 && worst is [var (bar, _)] ? bar : null)
+        {
+            Limbs = LimbGap.Of(passes.Select(pass => pass.Score)),
+        };
     }
 
     private static ImmutableSortedDictionary<TPlace, PlaceReport> Places<TPlace>(List<ScoredNote> notes, Func<ScoredNote, TPlace> placeOf, IEnumerable<TPlace> extras)
