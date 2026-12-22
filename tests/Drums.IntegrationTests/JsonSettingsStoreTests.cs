@@ -19,7 +19,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
             .Assign(new Pad(Drum.Snare, Zone.Rim), [40, 37])
             .Assign(new Pad(Drum.HiHat, Zone.Edge, Opening.Open), [26]) with { Pedal = new PedalRange(4, 127, 0, 0.3) };
 
-        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45)));
+        var metronome = new MetronomeSettings(97, new TimeSignature(6, 8), ClickDivision.Triplets, false, 35, 3, ClickSource.Module, "NUX DM-310");
+        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45), metronome));
 
         var loaded = Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings;
         Assert.Equal("NUX", loaded.Device);
@@ -27,6 +28,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal(kit.Pedal, loaded.Kit.Pedal);
         Assert.Equal(new ModuleNote(10, 76, 110), loaded.Click);
         Assert.Equal(new FilterSettings(12, 45), loaded.Filter);
+        Assert.Equal(metronome, loaded.Metronome);
         Assert.Equal([FilePath], Directory.GetFiles(_home));
     }
 
@@ -40,6 +42,8 @@ public sealed class JsonSettingsStoreTests : IDisposable
 
     [Theory]
     [InlineData("""{ "filter": { "minVelocity": 5, "retriggerMs": -1 } }""", "фильтр")]
+    [InlineData("""{ "metronome": { "tempo": 500 } }""", "метроном")]
+    [InlineData("""{ "metronome": { "unit": 3 } }""", "метроном")]
     [InlineData("{", "")]
     [InlineData("""{ "pads": [ { "note": 38, "drum": "Snare" }, { "note": 38, "drum": "Kick" } ] }""", "38")]
     [InlineData("""{ "pads": [ { "note": 300, "drum": "Snare" } ] }""", "300")]

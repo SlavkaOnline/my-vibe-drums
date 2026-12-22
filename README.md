@@ -8,7 +8,7 @@
 dotnet test                              # все тесты, установка не нужна
 dotnet run --project src/Drums.Tui -- devices   # список MIDI-устройств
 dotnet run --project src/Drums.Tui -- monitor   # входящие события, Esc - выход
-dotnet run --project src/Drums.Tui              # меню: уроки, настройка установки, фильтр, монитор
+dotnet run --project src/Drums.Tui              # меню: уроки, метроном, настройка установки, фильтр, монитор
 ```
 
 Свои уроки кладите в `~/DrumTrainer/lessons/`, формат описан в [docs/lesson-format.md](docs/lesson-format.md).

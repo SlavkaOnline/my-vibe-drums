@@ -1,4 +1,3 @@
-using System.Collections.Immutable;
 using Drums.App;
 using Drums.Core;
 using Spectre.Console;
@@ -11,14 +10,13 @@ public sealed class TerminalApp(
     IModuleSound sound,
     ISettingsStore settingsStore,
     IKeyboard keyboard,
-    ILessonLibrary library)
+    ILessonLibrary library,
+    IClickOutputs clicks,
+    IClock clock)
 {
     private const int Success = 0;
     private const int Failure = 1;
     private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(33);
-
-    private static readonly ImmutableList<ModuleNote> ClickCandidates =
-        [new(10, 76, 110), new(10, 77, 110), new(10, 37, 110), new(10, 56, 110), new(10, 42, 110)];
 
     public async Task<int> RunAsync(CliCommand command) => command switch
     {
@@ -27,6 +25,7 @@ public sealed class TerminalApp(
         ShowDevices => Devices(),
         WatchMidi watch => await WithSettings(settings => WithInput(watch.Device, settings, MonitorAsync)),
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
+        OpenMetronome => await WithSettings(MetronomeAsync),
         PlayNote play => Click(play),
         ShowHelp help => Help(help),
     };
@@ -43,13 +42,13 @@ public sealed class TerminalApp(
         const string lessons = "Уроки";
         const string setup = "Настройка установки";
         const string monitor = "Монитор MIDI";
-        const string click = "Проверка клика через модуль";
+        const string metronome = "Метроном";
         const string filter = "Фильтр ложных ударов";
         const string exit = "Выход";
 
         while (true)
         {
-            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, setup, filter, monitor, click, exit));
+            var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, metronome, setup, filter, monitor, exit));
             switch (choice)
             {
                 case lessons:
@@ -64,8 +63,8 @@ public sealed class TerminalApp(
                 case monitor:
                     await RunAsync(new WatchMidi(null));
                     break;
-                case click:
-                    await WithSettings(settings => Task.FromResult(CheckClick(settings)));
+                case metronome:
+                    await RunAsync(new OpenMetronome());
                     break;
                 default:
                     return Success;
@@ -117,6 +116,7 @@ public sealed class TerminalApp(
         console.WriteLine("""
             drums                             меню
             drums lessons                     список уроков и ошибки в файлах
+            drums metronome                   метроном и проверка клика
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств
@@ -270,30 +270,57 @@ public sealed class TerminalApp(
         _ => null,
     };
 
-    private int CheckClick(AppSettings settings)
+    private async Task<int> MetronomeAsync(AppSettings settings)
     {
-        console.MarkupLine("[bold]Клик через модуль[/]. Наденьте наушники модуля.");
-        if (Choose(sound.List(), device: null, settings.Device) is not { } port)
+        using var desk = new MetronomeDesk(clock, clicks, sound, settings);
+        var state = desk.State;
+        await console.Live(MetronomeView.Render(state)).StartAsync(async live =>
         {
-            return Failure;
+            live.Refresh();
+            while (true)
+            {
+                while (keyboard.TryRead() is { } pressed)
+                {
+                    if (pressed is ConsoleKey.Escape && desk.State.Stage is Adjusting)
+                    {
+                        state = desk.State;
+                        return;
+                    }
+
+                    if (ToMetronomeKey(pressed) is { } key)
+                    {
+                        desk.Press(key);
+                    }
+                }
+
+                var next = desk.State;
+                if (next != state)
+                {
+                    state = next;
+                    live.UpdateTarget(MetronomeView.Render(state));
+                }
+
+                await Task.Delay(Frame);
+            }
+        });
+
+        if (state.Settings != settings.Metronome || state.Click != settings.Click)
+        {
+            settingsStore.Save(settings with { Metronome = state.Settings, Click = state.Click });
         }
 
-        foreach (var note in ClickCandidates)
-        {
-            if (sound.Play(port.Id, note) is not NoteSent)
-            {
-                return Fail("Не удалось отправить ноту модулю");
-            }
-
-            if (console.Confirm($"Нота {note.Note}: слышно и подходит для клика?", defaultValue: false))
-            {
-                settingsStore.Save(settings with { Click = note });
-                console.MarkupLineInterpolated($"[green]Клик будет играть нотой {note.Note}[/]");
-                return Success;
-            }
-        }
-
-        console.MarkupLine("Ни одна нота не подошла. Для клика останется звук компьютера.");
         return Success;
     }
+
+    private static MetronomeKey? ToMetronomeKey(ConsoleKey key) => key switch
+    {
+        ConsoleKey.UpArrow => MetronomeKey.Up,
+        ConsoleKey.DownArrow => MetronomeKey.Down,
+        ConsoleKey.LeftArrow => MetronomeKey.Less,
+        ConsoleKey.RightArrow => MetronomeKey.More,
+        ConsoleKey.Spacebar => MetronomeKey.Toggle,
+        ConsoleKey.Enter => MetronomeKey.Confirm,
+        ConsoleKey.D0 or ConsoleKey.NumPad0 or ConsoleKey.Escape => MetronomeKey.Refuse,
+        _ => null,
+    };
 }

@@ -48,6 +48,10 @@ public sealed record Lesson(
     public const int TicksPerWhole = 48;
     public const int TicksPerQuarter = TicksPerWhole / 4;
 
+    /// <summary>Темп в процентах от темпа урока, в допустимых пределах.</summary>
+    public int TempoAt(int percent) =>
+        Math.Clamp((int)Math.Round(Tempo * percent / 100.0, MidpointRounding.AwayFromZero), MinTempo, MaxTempo);
+
     /// <summary>Время от начала урока. Считается от начала, а не суммой интервалов, поэтому ошибка не копится.</summary>
     /// <param name="bar">Номер такта с нуля.</param>
     public TimeSpan TimeOf(int bar, int tick, double tempo) =>

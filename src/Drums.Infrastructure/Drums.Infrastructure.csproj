@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../Drums.App/Drums.App.csproj" />
     <PackageReference Include="Melanchall.DryWetMidi" />
+    <PackageReference Include="SoundFlow" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Starter/*.drum" LogicalName="starter/%(Filename)%(Extension)" />
