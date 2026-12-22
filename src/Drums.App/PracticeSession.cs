@@ -93,7 +93,6 @@ public sealed class PracticeSession : IPracticeSession
     private PracticeStage _stage = new CountingIn();
     private int _firstBar;
     private int _passAfterCountIn;
-    private int? _pedal;
     private double _tick;
     private int _tempo;
     private int _tempoBefore;
@@ -184,9 +183,8 @@ public sealed class PracticeSession : IPracticeSession
             _input = input ?? _input;
 
             // Сыгранное на паузе к уроку не относится.
-            while (_input.Signals.TryRead(out var signal))
+            while (_input.Signals.TryRead(out _))
             {
-                Follow(signal);
             }
 
             if (_stage is Paused { Problem: not null } && _input.Signals.Completion.IsCompleted)
@@ -278,7 +276,6 @@ public sealed class PracticeSession : IPracticeSession
 
     private void Hear(DrumSignal signal)
     {
-        Follow(signal);
         switch (signal)
         {
             case NoteStruck hit when !_output.IsEcho(hit):
@@ -290,17 +287,9 @@ public sealed class PracticeSession : IPracticeSession
         }
     }
 
-    private void Follow(DrumSignal signal)
-    {
-        if (signal is ControlMoved move && move.Controller == _options.Kit.Pedal?.Controller)
-        {
-            _pedal = move.Value;
-        }
-    }
-
     private void Judge(NoteStruck struck)
     {
-        var pad = _options.Kit.Recognize(struck.Note, _pedal);
+        var pad = _options.Kit.Recognize(struck.Note);
         (_filter, var verdict) = _filter.Check(struck, pad);
         if (verdict is not HitPassed)
         {

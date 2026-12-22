@@ -115,7 +115,7 @@ public sealed record Score(HitWindows Windows, ImmutableList<ScoredNote> Notes, 
             return new WrongZone(delta, played);
         }
 
-        // Если модуль не сообщает положение педали, открытие не оценивается.
+        // Если модуль не различает открытый и закрытый хай-хэт, открытие не оценивается.
         if (pad.Opening is not Opening.None && played.Opening is not Opening.None && pad.Opening != played.Opening)
         {
             return new WrongOpening(delta, played);

@@ -106,6 +106,16 @@ public sealed class PracticeViewTests
     }
 
     [Fact]
+    public void Second_crash_has_its_own_row_only_when_the_lesson_uses_it()
+    {
+        var frame = Render("[1]\nC2 | x--- ---- |\nCR | ---- x--- |", tick: 47).Split('\n');
+
+        Assert.Matches("^Крэш 2 +x", frame[5]);
+        Assert.Matches("^Крэш  .*x", frame[6]);
+        Assert.DoesNotContain("Крэш 2", Render(Beat, tick: 0));
+    }
+
+    [Fact]
     public void Loop_summary_reports_the_seam()
     {
         var lesson = Parse("[1]\nSD | x--- ---- |\nFT | ---- ---x |");

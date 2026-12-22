@@ -113,7 +113,7 @@ public sealed class CalibrationDesk : IDisposable
 
     private void Measure(NoteStruck hit, Timeline timeline)
     {
-        (_filter, var verdict) = _filter.Check(hit, _settings.Kit.Recognize(hit.Note, null));
+        (_filter, var verdict) = _filter.Check(hit, _settings.Kit.Recognize(hit.Note));
         var beat = Math.Round(timeline.TickAt(hit.At) / Lesson.TicksPerQuarter);
         if (verdict is not HitPassed || beat < 0 || _calibration is null)
         {

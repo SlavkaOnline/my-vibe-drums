@@ -89,7 +89,7 @@ public sealed class ScoreLayoutTests
 
     [Fact]
     public void Every_drum_has_its_own_place() =>
-        Assert.Equal(Enum.GetValues<Drum>().Length, Enum.GetValues<Drum>().Select(Staff.PlaceOf).Distinct().Count());
+        Assert.Equal(Enum.GetValues<Drum>().Length, Staff.Drums.Select(Staff.PlaceOf).Distinct().Count());
 
     private static string Spaced(IEnumerable<string> symbols) =>
         symbols.Aggregate("", (line, symbol) => line + (line.Length > 0 && char.IsDigit(symbol[0]) && !line.EndsWith('_') && !line.EndsWith(')') ? " " : "") + symbol);

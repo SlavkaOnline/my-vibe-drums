@@ -44,6 +44,7 @@ public sealed class PracticeDesk : IDisposable
     private readonly TimeProvider _time;
     private readonly AppSettings _settings;
     private readonly Lesson _lesson;
+    private readonly DrumKit _kit;
     private readonly ImmutableList<Drum> _notSetUp;
 
     private PracticePlan _plan;
@@ -61,9 +62,9 @@ public sealed class PracticeDesk : IDisposable
     public PracticeDesk(IClock clock, IDrumInputs inputs, IClickOutputs outputs, IModuleSound module, IPracticeHistory history, TimeProvider time, AppSettings settings, Lesson lesson)
     {
         (_clock, _inputs, _outputs, _module, _settings, _lesson) = (clock, inputs, outputs, module, settings, lesson);
-        (_history, _time) = (history, time);
+        (_history, _time, _kit) = (history, time, settings.Kit.For(lesson));
         (_plan, _showLegend) = (PracticePlan.For(lesson, settings), settings.ShowLegend);
-        var known = settings.Kit.Pads.Values.Select(pad => pad.Drum).ToHashSet();
+        var known = _kit.Pads.Values.Select(pad => pad.Drum).ToHashSet();
         var needed = lesson.Bars.SelectMany(bar => bar.Notes).Select(note => note.Pad.Drum).ToHashSet();
         _notSetUp = Staff.Drums.RemoveAll(drum => !needed.Contains(drum) || known.Contains(drum));
     }
@@ -153,7 +154,7 @@ public sealed class PracticeDesk : IDisposable
     {
         Close();
         (_outcome, _outcomeClosed) = (null, false);
-        if (_settings.Kit.IsEmpty)
+        if (_kit.IsEmpty)
         {
             _problem = "Сначала пройдите настройку установки: приложение не знает, где какой барабан.";
             return;
@@ -164,7 +165,7 @@ public sealed class PracticeDesk : IDisposable
             if (Connect() is { } kit)
             {
                 _input = kit;
-                Run(new WaitingSession(kit, _lesson, wait, _plan.Tempo, _settings.Kit, _settings.Filter));
+                Run(new WaitingSession(kit, _lesson, wait, _plan.Tempo, _kit, _settings.Filter));
             }
 
             return;
@@ -188,7 +189,7 @@ public sealed class PracticeDesk : IDisposable
                 _output = ready.Output;
                 var latency = TimeSpan.FromMilliseconds(_settings.LatencyMs(ClickRoute.LatencyKey(target)));
                 Run(new PracticeSession(_clock, input, new EchoTracker(ready.Output, target), _lesson, new PracticeOptions(
-                    _plan.Tempo, HitWindows.Of(_plan.Level), Settings.Metronome, latency, _settings.Kit, _settings.Filter, _plan.Muting)
+                    _plan.Tempo, HitWindows.Of(_plan.Level), Settings.Metronome, latency, _kit, _settings.Filter, _plan.Muting)
                 {
                     Mode = _plan.Mode,
                 }));

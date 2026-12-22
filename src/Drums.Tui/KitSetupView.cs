@@ -22,8 +22,10 @@ public static class KitSetupView
     private static Table Zones(KitSetup setup)
     {
         var groups = KitSetup.Steps.Index().GroupBy(step => Group(step.Item)).ToList();
-        var left = Column(setup, groups.Take(1));
-        var right = Column(setup, groups.Skip(1));
+
+        // Группы разложены так, чтобы столбцы были почти равны и экран помещался в 24 строки.
+        var left = Column(setup, groups.Where(group => group.Key is "Барабаны" or "Райд"));
+        var right = Column(setup, groups.Where(group => group.Key is "Хай-хэт" or "Крэш"));
         var table = new Table().NoBorder().HideHeaders().AddColumns("", "");
         for (var row = 0; row < Math.Max(left.Count, right.Count); row++)
         {
@@ -40,24 +42,19 @@ public static class KitSetupView
         return [.. shown.SelectMany(group => group.Select(step => Zone(setup, step.Index, width)).Prepend($"[bold blue]{group.Key}[/]"))];
     }
 
-    private static string Group(SetupStep step) => step switch
+    private static string Group(SetupStep step) => step.Pad.Drum switch
     {
-        AssignPad { Pad.Drum: Drum.Crash } => "Крэш",
-        AssignPad { Pad.Drum: Drum.Ride } => "Райд",
-        AssignPad { Pad.Drum: Drum.HiHat or Drum.HiHatPedal } or MeasurePedal => "Хай-хэт",
-        AssignPad => "Барабаны",
+        Drum.Crash or Drum.Crash2 => "Крэш",
+        Drum.Ride => "Райд",
+        Drum.HiHat or Drum.HiHatPedal => "Хай-хэт",
+        _ => "Барабаны",
     };
 
     private static string Zone(KitSetup setup, int index, int width)
     {
         var step = KitSetup.Steps[index];
-        var value = step switch
-        {
-            AssignPad assign => Notes(setup.Kit, assign.Pad),
-            MeasurePedal => setup.Kit.Pedal is { } pedal ? $"[green]{pedal.Closed}-{pedal.Open}[/]" : "[grey]-[/]",
-        };
         var title = step.Title.PadRight(width);
-        return index == setup.Selected ? $"[bold yellow]> {title}[/]{value}" : $"  {title}{value}";
+        return $"{(index == setup.Selected ? $"[bold yellow]> {title}[/]" : $"  {title}")}{Notes(setup.Kit, step.Pad)}";
     }
 
     private static string Notes(DrumKit kit, Pad pad)
@@ -68,8 +65,8 @@ public static class KitSetupView
             return "[grey]-[/]";
         }
 
-        var byPedal = pad.Opening is not Opening.None && notes.Any(note => kit.Pads[note].Opening is Opening.None);
-        return $"[green]{string.Join(", ", notes)}[/]{(byPedal ? " [grey]по педали[/]" : "")}";
+        var isShared = pad.Opening is not Opening.None && notes.Any(note => kit.Pads[note].Opening is Opening.None);
+        return $"[green]{string.Join(", ", notes)}[/]{(isShared ? " [grey]общая[/]" : "")}";
     }
 
     private static ImmutableList<string> Stage(KitSetup setup) => setup.Stage switch
@@ -79,6 +76,7 @@ public static class KitSetupView
             $"[bold]{setup.Step.Title}[/]: {setup.Step.Hint}",
             .. Assigned(setup),
             .. Reading(setup),
+            .. Doubt(setup),
             "[grey]Enter - верно, пробел - переиграть, 0 - такой зоны нет[/]",
             "[grey]Backspace или стрелка вверх - назад, стрелка вниз - вперёд, Esc - к проверке[/]",
         ],
@@ -103,7 +101,7 @@ public static class KitSetupView
         ],
         AskResume ask =>
         [
-            $"[bold]Осталась незаконченная настройка[/], вы остановились на зоне «{KitSetup.Steps[Math.Clamp(ask.Draft.Step, 0, KitSetup.Steps.Count - 1)].Title}»",
+            $"[bold]Осталась незаконченная настройка[/], вы остановились на зоне «{Title(ask.Draft.At)}»",
             "[grey]Enter - продолжить, 0 - начать заново, Esc - выйти[/]",
         ],
         SetupClosed closed => [closed.Save ? "[green]Настройка сохранена[/]" : "Настройка не изменена"],
@@ -112,14 +110,16 @@ public static class KitSetupView
     /// <summary>При возврате к зоне видно, что ей уже назначено и что это можно заменить.</summary>
     private static ImmutableList<string> Assigned(KitSetup setup)
     {
-        var current = setup.Step switch
-        {
-            AssignPad assign when !setup.Kit.NotesOf(assign.Pad).IsEmpty => $"нота {string.Join(", ", setup.Kit.NotesOf(assign.Pad))}",
-            MeasurePedal when setup.Kit.Pedal is { } pedal => $"закрыт = {pedal.Closed}, открыт = {pedal.Open}",
-            AssignPad or MeasurePedal => null,
-        };
-        return current is null ? [] : [$"Сейчас назначено: [green]{current}[/]. Чтобы заменить, сыграйте заново и нажмите Enter"];
+        var notes = setup.Kit.NotesOf(setup.Step.Pad);
+        return notes.IsEmpty ? [] : [$"Сейчас назначено: [green]нота {string.Join(", ", notes)}[/]. Чтобы заменить, сыграйте заново и нажмите Enter"];
     }
+
+    private static ImmutableList<string> Doubt(KitSetup setup) => !setup.IsPedalDoubtful ? [] :
+    [
+        setup.Step.Pad.Opening is Opening.Closed
+            ? "[yellow]Похоже на открытый хай-хэт: педаль должна быть нажата. Пробел - переиграть[/]"
+            : "[yellow]Похоже на закрытый хай-хэт: педаль должна быть отпущена. Пробел - переиграть[/]",
+    ];
 
     private static ImmutableList<string> Reading(KitSetup setup) => setup.Reading switch
     {
@@ -129,11 +129,6 @@ public static class KitSetupView
         [
             $"Слышу несколько: [bold]{string.Join("; ", heard.Notes.Select(Describe))}[/]",
             $"[yellow]Enter возьмёт только ноту {heard.Notes[0].Note}, Tab возьмёт все. Если задели соседний пэд, переиграйте.[/]",
-        ],
-        HeardPedal pedal =>
-        [
-            $"Слышу: [bold]контроллер {pedal.Range.Controller}, сейчас {pedal.Now}[/]",
-            $"закрыт = {pedal.Range.Closed}, открыт = {pedal.Range.Open}",
         ],
     };
 
@@ -149,8 +144,7 @@ public static class KitSetupView
 
     private static string Title(Pad pad)
     {
-        var titles = KitSetup.Steps.Select(step => step is AssignPad assign ? assign : null).OfType<AssignPad>().ToList();
-        return titles.Find(step => step.Pad == pad)?.Title
-            ?? $"{titles.First(step => step.Pad.Drum == pad.Drum && step.Pad.Zone == pad.Zone).Title} (открытие по педали)";
+        return KitSetup.Steps.Find(step => step.Pad == pad)?.Title
+            ?? $"{KitSetup.Steps.First(step => step.Pad.Drum == pad.Drum && step.Pad.Zone == pad.Zone).Title} (открытие не различается)";
     }
 }

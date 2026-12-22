@@ -21,6 +21,7 @@ public static partial class LessonFormat
     // Порядок строк при записи: сверху вниз, как на нотном стане.
     private static readonly ImmutableList<(string Code, Drum Drum, ImmutableList<Zone> Zones)> Rows =
     [
+        ("C2", Drum.Crash2, [Zone.Main, Zone.Edge]),
         ("CR", Drum.Crash, [Zone.Main, Zone.Edge]),
         ("RD", Drum.Ride, [Zone.Main, Zone.Edge]),
         ("HH", Drum.HiHat, [Zone.Main, Zone.Edge]),
