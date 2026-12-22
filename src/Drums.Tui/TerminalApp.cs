@@ -17,11 +17,13 @@ public sealed class TerminalApp(
     private const int Success = 0;
     private const int Failure = 1;
     private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(33);
+    private static readonly TimeSpan PracticeFrame = TimeSpan.FromMilliseconds(16);
 
     public async Task<int> RunAsync(CliCommand command) => command switch
     {
         OpenMenu => await WithSettings(_ => MenuAsync()),
         ShowLessons => Lessons(),
+        PlayLesson play => await WithSettings(settings => PlayAsync(play.Id, settings)),
         ShowDevices => Devices(),
         WatchMidi watch => await WithSettings(settings => WithInput(watch.Device, settings, MonitorAsync)),
         SetUpKit setup => await WithSettings(settings => WithInput(setup.Device, settings, input => SetUpAsync(input, settings))),
@@ -54,7 +56,7 @@ public sealed class TerminalApp(
             switch (choice)
             {
                 case lessons:
-                    await RunAsync(new ShowLessons());
+                    await ChooseLessonAsync();
                     break;
                 case filter:
                     await WithSettings(settings => Task.FromResult(SetUpFilter(settings)));
@@ -82,6 +84,103 @@ public sealed class TerminalApp(
         console.Write(LessonListView.Render(library.Load()));
         return Success;
     }
+
+    /// <param name="Lesson">Нет у пункта «Назад».</param>
+    private sealed record LessonPick(Lesson? Lesson);
+
+    private async Task ChooseLessonAsync()
+    {
+        while (true)
+        {
+            // Уроки перечитываются каждый раз: файл могли поправить, пока приложение открыто.
+            var entries = library.Load();
+            if (LessonListView.Problems(entries) is { } problems)
+            {
+                console.Write(problems);
+            }
+
+            var lessons = entries.Select(entry => entry is ReadyLesson ready ? ready.Lesson : null).OfType<Lesson>().ToList();
+            var choice = console.Prompt(new SelectionPrompt<LessonPick>()
+                .Title("[bold]Уроки[/]")
+                .PageSize(15)
+                .MoreChoicesText("[grey]ниже есть ещё[/]")
+                .UseConverter(pick => pick.Lesson is { } lesson ? LessonListView.Line(lesson) : "Назад")
+                .AddChoices(lessons.Append(null).Select(lesson => new LessonPick(lesson))));
+            if (choice.Lesson is not { } chosen)
+            {
+                return;
+            }
+
+            await WithSettings(settings => PlayAsync(chosen, settings));
+        }
+    }
+
+    private async Task<int> PlayAsync(string id, AppSettings settings)
+    {
+        var found = library.Load().Select(entry => entry is ReadyLesson ready ? ready.Lesson : null).FirstOrDefault(lesson => lesson?.Id == id);
+        return found is null ? Fail($"Нет урока с id «{id}»") : await PlayAsync(found, settings);
+    }
+
+    private async Task<int> PlayAsync(Lesson lesson, AppSettings settings)
+    {
+        using var desk = new PracticeDesk(clock, inputs, clicks, sound, settings, lesson);
+        var view = new PracticeView(lesson, console.Profile.Capabilities.Unicode ? ScoreGlyphs.Unicode : ScoreGlyphs.Ascii);
+        var shown = Draw();
+        await console.Live(shown).StartAsync(async live =>
+        {
+            live.Refresh();
+            while (true)
+            {
+                while (keyboard.TryRead() is { } pressed)
+                {
+                    if (pressed is ConsoleKey.Escape && !desk.State.IsActive)
+                    {
+                        return;
+                    }
+
+                    if (pressed is >= ConsoleKey.D1 and <= ConsoleKey.D4)
+                    {
+                        desk.CountIn(pressed - ConsoleKey.D0);
+                    }
+                    else if (ToPracticeKey(pressed) is { } key)
+                    {
+                        desk.Press(key);
+                    }
+                }
+
+                // Терминал получает только изменившиеся кадры.
+                var next = Draw();
+                if (!next.Equals(shown))
+                {
+                    shown = next;
+                    live.UpdateTarget(shown);
+                }
+
+                await Task.Delay(PracticeFrame);
+            }
+        });
+
+        if (desk.Settings != settings)
+        {
+            settingsStore.Save(desk.Settings);
+        }
+
+        return Success;
+
+        CellCanvas Draw() => view.Render(desk.State, console.Profile.Width, console.Profile.Height - 1);
+    }
+
+    private static PracticeKey? ToPracticeKey(ConsoleKey key) => key switch
+    {
+        ConsoleKey.Spacebar => PracticeKey.Toggle,
+        ConsoleKey.LeftArrow => PracticeKey.Slower,
+        ConsoleKey.RightArrow => PracticeKey.Faster,
+        ConsoleKey.UpArrow => PracticeKey.Stricter,
+        ConsoleKey.DownArrow => PracticeKey.Easier,
+        ConsoleKey.Tab => PracticeKey.Legend,
+        ConsoleKey.Escape => PracticeKey.Stop,
+        _ => null,
+    };
 
     private int SetUpFilter(AppSettings settings)
     {
@@ -123,6 +222,7 @@ public sealed class TerminalApp(
             drums lessons                     список уроков и ошибки в файлах
             drums metronome                   метроном и проверка клика
             drums latency                     калибровка задержки
+            drums play <урок>                 сыграть урок по его id
             drums setup [устройство]          настройка установки
             drums monitor [устройство]        входящие MIDI-события
             drums devices                     список MIDI-устройств

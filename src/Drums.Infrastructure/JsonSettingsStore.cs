@@ -103,6 +103,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         file.Metronome is { } metronome ? ToMetronome(metronome) : MetronomeSettings.Default)
     {
         Level = file.Level,
+        ShowLegend = file.ShowLegend,
         Latency = (file.Latency ?? []).ToImmutableSortedDictionary(),
         Draft = file.Draft is { } draft ? new SetupDraft(ToKit(draft.Pads, draft.Pedal), draft.Step) : null,
     };
@@ -125,6 +126,7 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         Click = settings.Click,
         Filter = settings.Filter,
         Level = settings.Level,
+        ShowLegend = settings.ShowLegend,
         Latency = new Dictionary<string, int>(settings.Latency),
         Draft = settings.Draft is { } draft ? new DraftLine(draft.Step, ToLines(draft.Kit), draft.Kit.Pedal) : null,
         Metronome = new MetronomeLine(
@@ -154,6 +156,8 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         public MetronomeLine? Metronome { get; init; }
 
         public HitLevel Level { get; init; }
+
+        public bool ShowLegend { get; init; } = true;
 
         public Dictionary<string, int>? Latency { get; init; }
 

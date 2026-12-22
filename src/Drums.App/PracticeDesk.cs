@@ -1,0 +1,204 @@
+using System.Collections.Immutable;
+using Drums.Core;
+
+namespace Drums.App;
+
+public enum PracticeKey { Toggle, Slower, Faster, Easier, Stricter, Legend, Stop }
+
+/// <param name="Run">Нет, пока урок ни разу не запускали.</param>
+/// <param name="NotSetUp">Барабаны из урока, которых нет в настройке установки.</param>
+public sealed record PracticeState(
+    Lesson Lesson,
+    int Tempo,
+    HitLevel Level,
+    int CountInBars,
+    bool ShowLegend,
+    ImmutableList<Drum> NotSetUp,
+    PracticeSnapshot? Run,
+    string? Problem)
+{
+    /// <summary>Урок идёт или стоит на паузе.</summary>
+    public bool IsActive => Run is { Stage: not Finished };
+}
+
+/// <summary>Экран урока без отрисовки: темп, уровень, запуск, пауза и подключение установки.</summary>
+public sealed class PracticeDesk : IDisposable
+{
+    private readonly IClock _clock;
+    private readonly IDrumInputs _inputs;
+    private readonly IClickOutputs _outputs;
+    private readonly IModuleSound _module;
+    private readonly AppSettings _settings;
+    private readonly Lesson _lesson;
+    private readonly ImmutableList<Drum> _notSetUp;
+
+    private int _tempo;
+    private HitLevel _level;
+    private int _countInBars;
+    private bool _showLegend;
+    private string? _problem;
+    private PracticeSession? _session;
+    private IDrumInput? _input;
+    private IClickOutput? _output;
+    private CancellationTokenSource? _stop;
+    private Task _running = Task.CompletedTask;
+
+    public PracticeDesk(IClock clock, IDrumInputs inputs, IClickOutputs outputs, IModuleSound module, AppSettings settings, Lesson lesson)
+    {
+        (_clock, _inputs, _outputs, _module, _settings, _lesson) = (clock, inputs, outputs, module, settings, lesson);
+        (_tempo, _level, _showLegend) = (lesson.Tempo, settings.Level, settings.ShowLegend);
+        _countInBars = settings.Metronome.CountInBars;
+        var known = settings.Kit.Pads.Values.Select(pad => pad.Drum).ToHashSet();
+        var needed = lesson.Bars.SelectMany(bar => bar.Notes).Select(note => note.Pad.Drum).ToHashSet();
+        _notSetUp = Staff.Drums.RemoveAll(drum => !needed.Contains(drum) || known.Contains(drum));
+    }
+
+    public PracticeState State => new(_lesson, _tempo, _level, _countInBars, _showLegend, _notSetUp, _session?.Snapshot, _problem);
+
+    /// <summary>Настройки с тем, что игрок поменял на этом экране.</summary>
+    public AppSettings Settings => _settings with
+    {
+        Level = _level,
+        ShowLegend = _showLegend,
+        Metronome = _settings.Metronome with { CountInBars = _countInBars },
+    };
+
+    public void Press(PracticeKey key)
+    {
+        _problem = null;
+        var isActive = State.IsActive;
+        switch (key)
+        {
+            case PracticeKey.Legend:
+                _showLegend = !_showLegend;
+                break;
+            case PracticeKey.Stop:
+                _session?.Stop();
+                break;
+            case PracticeKey.Toggle when isActive:
+                PauseOrResume();
+                break;
+            case PracticeKey.Toggle:
+                Start();
+                break;
+            case PracticeKey.Slower or PracticeKey.Faster when !isActive:
+                _tempo = Math.Clamp(_tempo + (key is PracticeKey.Faster ? 1 : -1), Lesson.MinTempo, Lesson.MaxTempo);
+                break;
+            case PracticeKey.Easier or PracticeKey.Stricter when !isActive:
+                _level = (HitLevel)Math.Clamp((int)_level + (key is PracticeKey.Stricter ? 1 : -1), 0, (int)HitLevel.Strict);
+                break;
+        }
+    }
+
+    /// <summary>Меняет длину отсчёта для следующего прохождения.</summary>
+    public void CountIn(int bars)
+    {
+        if (!State.IsActive)
+        {
+            _countInBars = Math.Clamp(bars, 1, 4);
+        }
+    }
+
+    public void Dispose() => Close();
+
+    private void Start()
+    {
+        Close();
+        if (_settings.Kit.IsEmpty)
+        {
+            _problem = "Сначала пройдите настройку установки: приложение не знает, где какой барабан.";
+            return;
+        }
+
+        if (new ClickRoute(_outputs, _module, _settings.Device).Target(_settings.Metronome, _settings.Click) is not { } target)
+        {
+            _problem = "Клику негде звучать. Выберите звук в метрономе.";
+            return;
+        }
+
+        if (Connect() is not { } input)
+        {
+            return;
+        }
+
+        _input = input;
+        switch (_outputs.Open(target))
+        {
+            case ClickReady ready:
+                _output = ready.Output;
+                var latency = TimeSpan.FromMilliseconds(_settings.LatencyMs(ClickRoute.LatencyKey(target)));
+                _session = new PracticeSession(_clock, input, new EchoTracker(ready.Output, target), _lesson, new PracticeOptions(
+                    _tempo, HitWindows.Of(_level), Settings.Metronome, latency, _settings.Kit, _settings.Filter));
+                _stop = new CancellationTokenSource();
+                var (session, stop) = (_session, _stop.Token);
+                _running = Task.Run(() => session.RunAsync(stop));
+                break;
+            case ClickUnavailable unavailable:
+                _problem = unavailable.Reason;
+                break;
+        }
+    }
+
+    private void PauseOrResume()
+    {
+        if (_session!.Snapshot.Stage is not Paused paused)
+        {
+            _session.Pause();
+            return;
+        }
+
+        if (_output!.Problem is not null)
+        {
+            _problem = "Звук клика пропал. Остановите урок клавишей Esc и начните заново.";
+            return;
+        }
+
+        if (paused.Problem is null || !_input!.Signals.Completion.IsCompleted)
+        {
+            _session.Resume();
+        }
+        else if (Connect() is { } input)
+        {
+            _input.Dispose();
+            _input = input;
+            _session.Resume(input);
+        }
+    }
+
+    private IDrumInput? Connect()
+    {
+        var ports = _inputs.List();
+        var port = _settings.Device is { } device ? KitNames.Closest(ports, port => port.Name, device) : null;
+        if (port is null)
+        {
+            _problem = "Установка не подключена. Включите модуль, проверьте кабель и нажмите пробел ещё раз.";
+            return null;
+        }
+
+        switch (_inputs.Connect(port.Id))
+        {
+            case Connected connected:
+                return connected.Input;
+            case PortUnavailable unavailable:
+                _problem = $"Не удалось открыть {port.Name}: {unavailable.Reason}";
+                return null;
+            default:
+                _problem = $"Устройство {port.Name} уже отключено";
+                return null;
+        }
+    }
+
+    private void Close()
+    {
+        _stop?.Cancel();
+        _running.Wait();
+        _session?.Stop();
+        _session = null;
+        _input?.Dispose();
+        _input = null;
+        _output?.Dispose();
+        _output = null;
+        _stop?.Dispose();
+        _stop = null;
+    }
+}

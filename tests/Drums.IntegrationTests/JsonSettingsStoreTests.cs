@@ -24,6 +24,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110), new FilterSettings(12, 45), metronome)
         {
             Level = HitLevel.Strict,
+            ShowLegend = false,
             Latency = ImmutableSortedDictionary<string, int>.Empty.Add("MIDI", 12).Add("NUX DM-310", 40),
             Draft = new SetupDraft(kit, 7),
         });
@@ -36,6 +37,7 @@ public sealed class JsonSettingsStoreTests : IDisposable
         Assert.Equal(new FilterSettings(12, 45), loaded.Filter);
         Assert.Equal(metronome, loaded.Metronome);
         Assert.Equal(HitLevel.Strict, loaded.Level);
+        Assert.False(loaded.ShowLegend);
         Assert.Equal(40, loaded.LatencyMs("NUX DM-310"));
         Assert.Equal(12, loaded.LatencyMs("MIDI"));
         Assert.Equal(7, loaded.Draft?.Step);

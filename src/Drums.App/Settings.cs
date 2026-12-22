@@ -11,6 +11,9 @@ public sealed record AppSettings(string? Device, DrumKit Kit, ModuleNote? Click,
 
     public HitLevel Level { get; init; } = HitLevel.Beginner;
 
+    /// <summary>Подписывать барабаны слева от нот.</summary>
+    public bool ShowLegend { get; init; } = true;
+
     /// <summary>Поправка на задержку в миллисекундах для каждого выхода клика.</summary>
     public ImmutableSortedDictionary<string, int> Latency { get; init; } = ImmutableSortedDictionary<string, int>.Empty;
 
