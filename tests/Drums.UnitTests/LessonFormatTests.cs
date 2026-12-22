@@ -30,7 +30,7 @@ public sealed partial class LessonFormatTests
             HF     | ---- x--- |
             SD     | -g-- ---- |
             SD.rim | --x- ---- |
-            RD.bell| ---- -x-- |
+            RD.edge| ---- -x-- |
             """).Bars[0];
 
         Assert.Equal(
@@ -42,7 +42,7 @@ public sealed partial class LessonFormatTests
                 new(12, new Pad(Drum.Snare, Zone.Rim), Stroke.Normal, true),
                 new(18, new Pad(Drum.HiHat, Zone.Main, Opening.Open), Stroke.Accent, false),
                 new(24, new Pad(Drum.HiHatPedal), Stroke.Normal, false),
-                new(30, new Pad(Drum.Ride, Zone.Bell), Stroke.Normal, true),
+                new(30, new Pad(Drum.Ride, Zone.Edge), Stroke.Normal, true),
             ],
             bar.Notes);
     }

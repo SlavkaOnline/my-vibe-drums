@@ -4,7 +4,7 @@ namespace Drums.Core;
 
 public enum Drum { Kick, Snare, Tom1, Tom2, FloorTom, HiHat, HiHatPedal, Crash, Ride }
 
-public enum Zone { Main, Rim, Edge, Bell }
+public enum Zone { Main, Rim, Edge }
 
 /// <summary>Открытие хай-хэта. <see cref="None"/> - не относится к барабану или неизвестно.</summary>
 public enum Opening { None, Closed, Open }

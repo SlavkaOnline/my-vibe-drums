@@ -76,7 +76,7 @@ public sealed class KitSetupTests
     [InlineData(0, 127)]
     public void Закрытое_положение_педали_то_в_котором_её_держат(int closed, int open)
     {
-        var setup = At("Ход педали");
+        var setup = At("Педаль хай-хэта, ход");
         foreach (var value in (int[])[open, closed, open, closed])
         {
             setup = setup.Apply(new ControlMoved(default, 10, 4, value));
@@ -163,7 +163,6 @@ public sealed class KitSetupTests
     [InlineData(Drum.Crash, Zone.Edge, Opening.None, "(edge)")]
     [InlineData(Drum.Ride, Zone.Main, Opening.None, "(bow)")]
     [InlineData(Drum.Ride, Zone.Edge, Opening.None, "(edge)")]
-    [InlineData(Drum.Ride, Zone.Bell, Opening.None, "(bell)")]
     public void Зоны_тарелок_подписаны_как_на_модуле(Drum drum, Zone zone, Opening opening, string label)
     {
         var step = KitSetup.Steps.Single(step => step is AssignPad assign && assign.Pad == new Pad(drum, zone, opening));

@@ -21,17 +21,32 @@ public static class KitSetupView
 
     private static Table Zones(KitSetup setup)
     {
+        var groups = KitSetup.Steps.Index().GroupBy(step => Group(step.Item)).ToList();
+        var left = Column(setup, groups.Take(1));
+        var right = Column(setup, groups.Skip(1));
         var table = new Table().NoBorder().HideHeaders().AddColumns("", "");
-        var half = (KitSetup.Steps.Count + 1) / 2;
-        var left = KitSetup.Steps.Take(half).Max(step => step.Title.Length) + 2;
-        var right = KitSetup.Steps.Skip(half).Max(step => step.Title.Length) + 2;
-        for (var row = 0; row < half; row++)
+        for (var row = 0; row < Math.Max(left.Count, right.Count); row++)
         {
-            table.AddRow(Zone(setup, row, left), row + half < KitSetup.Steps.Count ? Zone(setup, row + half, right) : "");
+            table.AddRow(left.ElementAtOrDefault(row) ?? "", right.ElementAtOrDefault(row) ?? "");
         }
 
         return table;
     }
+
+    private static List<string> Column(KitSetup setup, IEnumerable<IGrouping<string, (int Index, SetupStep Item)>> groups)
+    {
+        var shown = groups.ToList();
+        var width = shown.SelectMany(group => group).Max(step => step.Item.Title.Length) + 2;
+        return [.. shown.SelectMany(group => group.Select(step => Zone(setup, step.Index, width)).Prepend($"[bold blue]{group.Key}[/]"))];
+    }
+
+    private static string Group(SetupStep step) => step switch
+    {
+        AssignPad { Pad.Drum: Drum.Crash } => "Крэш",
+        AssignPad { Pad.Drum: Drum.Ride } => "Райд",
+        AssignPad { Pad.Drum: Drum.HiHat or Drum.HiHatPedal } or MeasurePedal => "Хай-хэт",
+        AssignPad => "Барабаны",
+    };
 
     private static string Zone(KitSetup setup, int index, int width)
     {

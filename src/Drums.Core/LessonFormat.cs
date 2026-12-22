@@ -22,7 +22,7 @@ public static partial class LessonFormat
     private static readonly ImmutableList<(string Code, Drum Drum, ImmutableList<Zone> Zones)> Rows =
     [
         ("CR", Drum.Crash, [Zone.Main, Zone.Edge]),
-        ("RD", Drum.Ride, [Zone.Main, Zone.Edge, Zone.Bell]),
+        ("RD", Drum.Ride, [Zone.Main, Zone.Edge]),
         ("HH", Drum.HiHat, [Zone.Main, Zone.Edge]),
         ("T1", Drum.Tom1, [Zone.Main, Zone.Rim]),
         ("T2", Drum.Tom2, [Zone.Main, Zone.Rim]),
