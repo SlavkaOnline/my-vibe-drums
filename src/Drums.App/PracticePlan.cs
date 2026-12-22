@@ -142,6 +142,22 @@ public sealed record PracticePlan(
         _ => this,
     };
 
+    /// <summary>Сдвигает выбранные для повтора такты. Без выбора начинает с ближайшего края урока.</summary>
+    public PracticePlan MoveBars(int by)
+    {
+        if (!IsLoop || (FromBar == 1 && ToBar == Bars))
+        {
+            var bar = by > 0 ? 1 : Bars;
+            return this with { IsLoop = true, FromBar = bar, ToBar = bar };
+        }
+
+        var step = Math.Clamp(by, 1 - FromBar, Bars - ToBar);
+        return this with { FromBar = FromBar + step, ToBar = ToBar + step };
+    }
+
+    /// <summary>Добавляет к выбранным тактам следующий или убирает последний.</summary>
+    public PracticePlan ResizeBars(int by) => IsLoop ? Change(PlanField.ToBar, by) : MoveBars(by);
+
     // Границы автороста всегда охватывают начальный темп.
     private PracticePlan WithTempo(int tempo) =>
         this with { Tempo = tempo, MinTempo = Math.Min(MinTempo, tempo), MaxTempo = Math.Max(MaxTempo, tempo) };

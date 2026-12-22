@@ -3,7 +3,7 @@ using Drums.Core;
 
 namespace Drums.App;
 
-public enum PracticeKey { Toggle, Left, Right, Up, Down, Setup, Legend, Stop }
+public enum PracticeKey { Toggle, Left, Right, Up, Down, Faster, Slower, Widen, Narrow, Setup, Legend, Stop }
 
 /// <summary>Итог законченной тренировки.</summary>
 /// <param name="Previous">Прошлый раз с теми же нотами.</param>
@@ -116,6 +116,9 @@ public sealed class PracticeDesk : IDisposable
                 _outcomeClosed = true;
                 _selected = _plan.Fields[0];
                 break;
+            case PracticeKey.Stop when !isActive:
+                _plan = _plan with { IsLoop = false };
+                break;
             case PracticeKey.Stop:
                 _session?.Stop();
                 break;
@@ -130,8 +133,22 @@ public sealed class PracticeDesk : IDisposable
                 var fields = _plan.Fields;
                 _selected = fields[Math.Clamp(fields.IndexOf(selected) + (key is PracticeKey.Down ? 1 : -1), 0, fields.Count - 1)];
                 break;
+            case PracticeKey.Left or PracticeKey.Right when _selected is { } field:
+                _plan = _plan.Change(field, key is PracticeKey.Right ? 1 : -1);
+                break;
+            case PracticeKey.Faster or PracticeKey.Slower:
+                ChangeTempo(key is PracticeKey.Faster ? 1 : -1);
+                break;
+            case PracticeKey.Left or PracticeKey.Right when isActive:
+                ChangeTempo(key is PracticeKey.Right ? 1 : -1);
+                break;
             case PracticeKey.Left or PracticeKey.Right when !isActive:
-                _plan = _plan.Change(_selected ?? PlanField.Tempo, key is PracticeKey.Right ? 1 : -1);
+                _outcomeClosed = true;
+                _plan = _plan.MoveBars(key is PracticeKey.Right ? 1 : -1);
+                break;
+            case PracticeKey.Widen or PracticeKey.Narrow when !isActive && _selected is null:
+                _outcomeClosed = true;
+                _plan = _plan.ResizeBars(key is PracticeKey.Widen ? 1 : -1);
                 break;
             case PracticeKey.Up or PracticeKey.Down when !isActive:
                 _plan = _plan.Change(PlanField.Level, key is PracticeKey.Up ? 1 : -1);
@@ -149,6 +166,24 @@ public sealed class PracticeDesk : IDisposable
     }
 
     public void Dispose() => Close();
+
+    private void ChangeTempo(int by)
+    {
+        if (_plan.Waits)
+        {
+            return;
+        }
+
+        // Авторост мог уже увести темп от заданного.
+        if (_session is PracticeSession { Snapshot: { Stage: not Finished } run } session)
+        {
+            _plan = (_plan with { Tempo = run.NextTempo ?? run.Tempo }).Change(PlanField.Tempo, by);
+            session.ChangeTempo(_plan.Tempo);
+            return;
+        }
+
+        _plan = _plan.Change(PlanField.Tempo, by);
+    }
 
     private void Start()
     {

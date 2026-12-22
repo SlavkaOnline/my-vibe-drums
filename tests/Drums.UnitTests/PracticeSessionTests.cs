@@ -212,6 +212,66 @@ public sealed class PracticeSessionTests
     }
 
     [Fact]
+    public void Tempo_set_by_hand_starts_at_the_next_bar()
+    {
+        var session = Start();
+        var start = NoteAt(session, 0);
+        Until(session, start + Ms(1500));
+        session.ChangeTempo(80);
+        session.ChangeTempo(120);
+        Assert.Equal((60, 120), (session.Snapshot.Tempo, session.Snapshot.NextTempo));
+
+        Assert.Equal([4000, 4500, 5000, 5500], Enumerable.Range(4, 4).Select(index => Math.Round((NoteAt(session, index) - start).TotalMilliseconds)));
+        Until(session, start + Ms(4100));
+        Assert.Equal((120, null), (session.Snapshot.Tempo, session.Snapshot.NextTempo));
+        Until(session, start + Ms(7000));
+        Assert.Contains(_clicks.Clicks, click => (click.At - start - Ms(4500)).Duration() < Ms(1));
+        Assert.DoesNotContain(_clicks.Clicks, click => (click.At - start - Ms(5250)).Duration() < Ms(200));
+    }
+
+    [Fact]
+    public void Tempo_set_during_count_in_or_pause_applies_at_once()
+    {
+        var session = Start();
+        Until(session, _clock.Now + Ms(1500));
+        session.ChangeTempo(120);
+        Assert.IsType<CountingIn>(session.Snapshot.Stage.Value);
+        Assert.Equal((120, null), (session.Snapshot.Tempo, session.Snapshot.NextTempo));
+        Assert.Equal(500, (NoteAt(session, 1) - NoteAt(session, 0)).TotalMilliseconds, 3);
+
+        Until(session, NoteAt(session, 0) + Ms(100));
+        session.Pause();
+        session.ChangeTempo(60);
+        Assert.Equal(60, session.Snapshot.Tempo);
+        session.Resume();
+        Assert.Equal(1000, (NoteAt(session, 1) - NoteAt(session, 0)).TotalMilliseconds, 3);
+    }
+
+    [Fact]
+    public void Tempo_set_by_hand_survives_a_pause_before_it_starts()
+    {
+        var session = Start();
+        Until(session, NoteAt(session, 0) + Ms(1500));
+        session.ChangeTempo(120);
+        session.Pause();
+        session.Resume();
+
+        Assert.Equal(1000, (NoteAt(session, 1) - NoteAt(session, 0)).TotalMilliseconds, 3);
+        Assert.Equal(500, (NoteAt(session, 5) - NoteAt(session, 4)).TotalMilliseconds, 3);
+    }
+
+    [Fact]
+    public void Tempo_set_by_hand_may_leave_the_growth_limits()
+    {
+        var session = Loop(passes: 4, new TempoRamp(new(Step: 5, Percent: 80, InRow: 1), 50, 70));
+        Until(session, NoteAt(session, 4) + Ms(100));
+        session.ChangeTempo(40);
+        Until(session, _clock.Now + TimeSpan.FromSeconds(40));
+
+        Assert.Equal([60, 40, 40, 40], session.Snapshot.Passes.Select(pass => pass.Tempo));
+    }
+
+    [Fact]
     public void Tempo_drops_after_two_failures_in_a_row_but_not_below_the_limit()
     {
         var session = Loop(passes: 6, new TempoRamp(new(Step: 20, Percent: 80, InRow: 2), 45, 100));

@@ -24,7 +24,7 @@ public sealed class PracticeViewTests
         Assert.Equal(
             """
             Т                                                                    такт 1 из 3
-            темп 60 (100%)  уровень: новичок  отсчёт: 1
+            темп 60 (100%)  уровень: новичок  сейчас: 67%
                         1          ▼                  ○
                                                   >
                           ┍━━━┯━━━┯━━━┑   ┍━━━┯━━━┯━━━┑
@@ -113,6 +113,54 @@ public sealed class PracticeViewTests
         Assert.Matches("^Крэш 2 +x", frame[5]);
         Assert.Matches("^Крэш  .*x", frame[6]);
         Assert.DoesNotContain("Крэш 2", Render(Beat, tick: 0));
+    }
+
+    [Fact]
+    public void Picked_bars_are_highlighted_among_the_others()
+    {
+        var lesson = Parse("[1-4]\nSD | x--- ---- |");
+        var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = true, FromBar = 2, ToBar = 3 };
+
+        var canvas = new PracticeView(lesson, ScoreGlyphs.Unicode).Render(new(lesson, plan, true, [], null, null), 200, 23);
+
+        var numbers = Enumerable.Range(0, canvas.Width).Where(x => char.IsDigit(canvas[x, 2])).ToList();
+        Assert.Equal(["2", "3", "4"], numbers.Select(x => $"{canvas[x, 2]}"));
+        Assert.Equal([true, true, false], numbers.Select(x => canvas.IsLitAt(x, 2)));
+        Assert.EndsWith("повтор 2-3", canvas.ToString().Split('\n')[1]);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Hints_fit_the_narrowest_window(bool isPicked, bool waits)
+    {
+        var lesson = Parse("[1-4]\nSD | x--- ---- |");
+        var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = isPicked, Waits = waits };
+
+        var last = new PracticeView(lesson, ScoreGlyphs.Unicode).Render(new(lesson, plan, true, [], null, null), 76, 23).ToString().Split('\n')[^1];
+
+        Assert.Contains("Esc - ", last);
+        Assert.Matches("(выйти|выделение)$", last);
+    }
+
+    [Fact]
+    public void Success_is_visible_while_playing()
+    {
+        var lesson = Parse("[1]\nSD | x-x- x-x- |");
+        var start = Score.Start(lesson, HitWindows.Of(HitLevel.FirstSteps), place => lesson.TimeOf(0, place, 120));
+        var plan = PracticePlan.For(lesson, AppSettings.Default) with { IsLoop = true, Level = HitLevel.FirstSteps };
+        var half = start.Strike(Hit(0, Drum.Snare)).Settle(TimeSpan.FromMilliseconds(700));
+        var full = start.Strike(Hit(0, Drum.Snare)).Strike(Hit(500, Drum.Snare)).Strike(Hit(1000, Drum.Snare)).Strike(Hit(1500, Drum.Snare));
+        string Header(Score now, params PassResult[] passes) => new PracticeView(lesson, ScoreGlyphs.Unicode)
+            .Render(new(lesson, plan, true, [], new PracticeSnapshot(lesson, 120, new PlayingLesson(), 6, 0, now) { Pass = passes.Length, Passes = [.. passes] }, null), 80, 23)
+            .ToString().Split('\n')[1];
+
+        Assert.EndsWith("повтор 1-1", Header(start));
+        Assert.EndsWith("сейчас: 50%", Header(half));
+        Assert.EndsWith("прошлый проход: 100%", Header(start, new PassResult(0, 120, true, false, full)));
+        Assert.EndsWith("прошлый проход: 100%  сейчас: 50%", Header(half, new PassResult(0, 120, true, false, full)));
     }
 
     [Fact]

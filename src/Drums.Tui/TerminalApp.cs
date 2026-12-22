@@ -234,9 +234,10 @@ public sealed class TerminalApp(
             live.Refresh();
             while (true)
             {
-                while (keyboard.TryRead() is { } pressed)
+                while (keyboard.TryRead() is { } info)
                 {
-                    if (pressed is ConsoleKey.Escape && desk.State is { IsActive: false, Selected: null, ShowsOutcome: false })
+                    var pressed = info.Key;
+                    if (pressed is ConsoleKey.Escape && desk.State is { IsActive: false, Selected: null, ShowsOutcome: false, Plan.IsLoop: false })
                     {
                         return;
                     }
@@ -245,7 +246,7 @@ public sealed class TerminalApp(
                     {
                         desk.CountIn(pressed - ConsoleKey.D0);
                     }
-                    else if (ToPracticeKey(pressed) is { } key)
+                    else if (ToPracticeKey(info) is { } key)
                     {
                         desk.Press(key);
                     }
@@ -272,6 +273,16 @@ public sealed class TerminalApp(
 
         CellCanvas Draw() => view.Render(desk.State, console.Profile.Width, console.Profile.Height - 1);
     }
+
+    private static PracticeKey? ToPracticeKey(ConsoleKeyInfo info) => info switch
+    {
+        // «=» - та же клавиша, что «+», но без Shift.
+        { KeyChar: '+' or '=' } => PracticeKey.Faster,
+        { KeyChar: '-' or '_' } => PracticeKey.Slower,
+        { Key: ConsoleKey.RightArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Widen,
+        { Key: ConsoleKey.LeftArrow } when info.Modifiers.HasFlag(ConsoleModifiers.Shift) => PracticeKey.Narrow,
+        _ => ToPracticeKey(info.Key),
+    };
 
     private static PracticeKey? ToPracticeKey(ConsoleKey key) => key switch
     {
@@ -469,7 +480,7 @@ public sealed class TerminalApp(
         return Success;
     }
 
-    private bool QuitPressed() => keyboard.TryRead() is ConsoleKey.Q or ConsoleKey.Escape;
+    private bool QuitPressed() => keyboard.TryRead()?.Key is ConsoleKey.Q or ConsoleKey.Escape;
 
     private async Task<int> SetUpAsync(IDrumInput input, AppSettings settings)
     {
@@ -486,7 +497,7 @@ public sealed class TerminalApp(
                     next = next.Apply(signal);
                 }
 
-                if (keyboard.TryRead() is { } pressed && ToSetupKey(pressed) is { } key)
+                if (keyboard.TryRead() is { Key: var pressed } && ToSetupKey(pressed) is { } key)
                 {
                     next = next.Press(key);
                 }
@@ -542,7 +553,7 @@ public sealed class TerminalApp(
             live.Refresh();
             while (true)
             {
-                while (keyboard.TryRead() is { } pressed)
+                while (keyboard.TryRead() is { Key: var pressed })
                 {
                     if (pressed is ConsoleKey.Escape && desk.State.Stage is Adjusting)
                     {
@@ -586,7 +597,7 @@ public sealed class TerminalApp(
             while (true)
             {
                 desk.Refresh();
-                while (keyboard.TryRead() is { } pressed)
+                while (keyboard.TryRead() is { Key: var pressed })
                 {
                     if (pressed is ConsoleKey.Escape)
                     {

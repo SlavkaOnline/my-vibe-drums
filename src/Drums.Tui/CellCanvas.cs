@@ -44,6 +44,8 @@ public sealed class CellCanvas(int width, int height) : Renderable, IEquatable<C
         }
     }
 
+    public bool IsLitAt(int x, int y) => _cells[(y * width) + x].Lit;
+
     public Tone ToneAt(int x, int y) => _cells[(y * width) + x].Tone;
 
     public bool Equals(CellCanvas? other) =>

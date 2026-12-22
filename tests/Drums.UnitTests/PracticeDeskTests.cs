@@ -40,18 +40,63 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
-    public void Tempo_and_level_change_only_between_runs()
+    public void Tempo_changes_even_while_playing_but_level_does_not()
     {
         using var desk = Open(_settings);
-        desk.Press(PracticeKey.Left);
+        desk.Press(PracticeKey.Slower);
         desk.Press(PracticeKey.Up);
         desk.Press(PracticeKey.Toggle);
-        desk.Press(PracticeKey.Left);
         desk.Press(PracticeKey.Up);
+        desk.Press(PracticeKey.Slower);
+        desk.Press(PracticeKey.Left);
 
-        Assert.Equal((59, HitLevel.Medium), (desk.State.Plan.Tempo, desk.State.Plan.Level));
-        Assert.Equal(59, desk.State.Run?.Tempo);
+        Assert.Equal((57, HitLevel.Medium), (desk.State.Plan.Tempo, desk.State.Plan.Level));
+        Assert.Equal((57, null), (desk.State.Run!.Tempo, desk.State.Run.NextTempo));
         Assert.Equal(HitLevel.Medium, desk.Settings.Level);
+
+        desk.Press(PracticeKey.Toggle);
+        desk.Press(PracticeKey.Faster);
+        Assert.Equal(58, desk.State.Run!.Tempo);
+        Assert.IsType<Paused>(desk.State.Run.Stage.Value);
+    }
+
+    [Fact]
+    public void Arrows_pick_bars_to_repeat()
+    {
+        using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
+
+        Assert.Equal((1, 1), Picked(PracticeKey.Right));
+        Assert.Equal((2, 2), Picked(PracticeKey.Right));
+        Assert.Equal((2, 3), Picked(PracticeKey.Widen));
+        Assert.Equal((3, 4), Picked(PracticeKey.Right));
+        Assert.Equal((3, 4), Picked(PracticeKey.Right));
+        Assert.Equal((2, 3), Picked(PracticeKey.Left));
+        Assert.Equal((2, 2), Picked(PracticeKey.Narrow));
+        Assert.Equal((2, 2), Picked(PracticeKey.Narrow));
+        Assert.Null(Picked(PracticeKey.Stop));
+        Assert.Equal((4, 4), Picked(PracticeKey.Left));
+
+        desk.Press(PracticeKey.Toggle);
+        Assert.Equal(new LoopedBars(3, 4, 0, null), desk.State.Plan.Mode.Value);
+        Assert.Equal(3 * desk.State.Lesson.Time.BarTicks, desk.State.Run?.StartTick);
+
+        (int From, int To)? Picked(PracticeKey key)
+        {
+            desk.Press(key);
+            return desk.State.Plan is { IsLoop: true } plan ? (plan.FromBar, plan.ToBar) : null;
+        }
+    }
+
+    [Fact]
+    public void Picking_starts_anew_when_the_whole_lesson_is_repeated()
+    {
+        using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
+        Press(desk, PracticeKey.Setup, PracticeKey.Down, PracticeKey.Down, PracticeKey.Down, PracticeKey.Right, PracticeKey.Stop);
+        Assert.True(desk.State.Plan is { IsLoop: true, FromBar: 1, ToBar: 4 });
+
+        desk.Press(PracticeKey.Right);
+
+        Assert.True(desk.State.Plan is { IsLoop: true, FromBar: 1, ToBar: 1 });
     }
 
     [Fact]

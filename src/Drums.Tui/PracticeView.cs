@@ -42,9 +42,13 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             return canvas;
         }
 
-        var (first, end) = plan.IsLoop ? (plan.FromBar - 1, plan.ToBar) : (0, lesson.Bars.Count);
-        var cursor = state.Run is { } run ? Math.Max(run.Tick, run.StartTick) : 0;
-        _score.Draw(canvas, HeaderRows, height - HeaderRows - FooterRows, state.ShowLegend, state.Run?.Score, cursor, first, end, plan.IsLoop);
+        // Пока не играем, видны все такты, а выбранные подсвечены. В игре остаются только повторяемые.
+        var loops = plan.IsLoop && state.IsActive;
+        var (first, end) = loops ? (plan.FromBar - 1, plan.ToBar) : (0, lesson.Bars.Count);
+        var cursor = plan.IsLoop && !loops ? (plan.FromBar - 1) * lesson.Time.BarTicks
+            : state.Run is { } run ? Math.Max(run.Tick, run.StartTick) : 0;
+        var picked = plan.IsLoop && !loops ? (plan.FromBar - 1, plan.ToBar) : default;
+        _score.Draw(canvas, HeaderRows, height - HeaderRows - FooterRows, state.ShowLegend, state.Run?.Score, cursor, first, end, loops, picked);
 
         var (note, noteTone) = Footer(state);
         // Длинное сообщение временно занимает и строку обозначений.
@@ -67,15 +71,20 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
         }
 
         var tempo = state is { IsActive: true, Run: { } run } ? run.Tempo : plan.Tempo;
-        var head = $"темп {tempo} ({100.0 * tempo / lesson.Tempo:F0}%)  уровень: {Level(plan.Level)}  ";
-        if (!plan.IsLoop)
+        var next = state is { IsActive: true, Run.NextTempo: { } coming } ? $" → {coming}" : "";
+        var head = $"темп {tempo}{next} ({100.0 * tempo / lesson.Tempo:F0}%)  уровень: {Level(plan.Level)}  ";
+        if (state is { IsActive: true, Run: { } active })
         {
-            return $"{head}отсчёт: {plan.CountInBars}";
+            // Ноты, до которых ползунок ещё не дошёл, процент не снижают.
+            var last = active.Passes is [.., var pass] ? $"прошлый проход: {pass.Summary.SuccessPercent ?? 0:F0}%  " : "";
+            var now = ScoreSummary.Of(active.Score).SuccessPercent is { } success ? $"сейчас: {success:F0}%" : "";
+            if ((last + now).TrimEnd() is { Length: > 0 } progress)
+            {
+                return head + progress;
+            }
         }
 
-        return state is { IsActive: true, Run.Passes: [.., var last] }
-            ? $"{head}прошлый проход: {last.Summary.SuccessPercent ?? 0:F0}%"
-            : $"{head}отсчёт: {plan.CountInBars}  повтор {plan.FromBar}-{plan.ToBar}{(plan.Grows ? ", темп растёт" : "")}";
+        return $"{head}отсчёт: {plan.CountInBars}{(plan.IsLoop ? $"  повтор {plan.FromBar}-{plan.ToBar}{(plan.Grows ? ", темп растёт" : "")}" : "")}";
     }
 
     private static void DrawSettings(CellCanvas canvas, PracticePlan plan, PlanField selected)
@@ -132,7 +141,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
             canvas.Write(0, canvas.Height - 2, $"Слабее всего такт {worst + 1}. Enter - повторить его отдельно", Tone.Warning);
         }
 
-        canvas.Write(0, canvas.Height - 1, plan.Waits ? "пробел - ещё раз, Esc - к нотам" : "пробел - ещё раз, ←→ темп, ↑↓ уровень, Esc - к нотам", Tone.Dim);
+        canvas.Write(0, canvas.Height - 1, plan.Waits ? "пробел - ещё раз, Esc - к нотам" : "пробел - ещё раз, +- темп, ↑↓ уровень, ←→ выбрать такты, Esc - к нотам", Tone.Dim);
     }
 
     private static void DrawPlace(CellCanvas canvas, int x, int y, string name, PlaceReport place, bool isWorst)
@@ -326,11 +335,13 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private static string Hints(PracticeState state) => state.Run?.Stage switch
     {
-        CountingIn or PlayingLesson => "пробел - пауза, Tab - подписи, Esc - закончить",
-        Paused => "пробел - продолжить, Tab - подписи, Esc - закончить",
-        Finished or null when state.Plan.Waits => "пробел - начать, Enter - настройки, Esc - выйти",
-        Finished => "пробел - ещё раз, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
-        null => "пробел - начать, ←→ темп, ↑↓ уровень, Enter - повтор тактов, Esc - выйти",
+        CountingIn or PlayingLesson when state.Plan.Waits => "пробел - пауза, Tab - подписи, Esc - закончить",
+        Paused when state.Plan.Waits => "пробел - продолжить, Tab - подписи, Esc - закончить",
+        CountingIn or PlayingLesson => "пробел - пауза, ←→ темп, Tab - подписи, Esc - закончить",
+        Paused => "пробел - продолжить, ←→ темп, Tab - подписи, Esc - закончить",
+        Finished or null when state.Plan.IsLoop => "пробел - повторять, ←→ такты, Shift+←→ их число, Esc - снять выделение",
+        Finished or null when state.Plan.Waits => "пробел - играть, ←→ выбрать такты, Enter - ещё, Esc - выйти",
+        Finished or null => "пробел - играть, ←→ такты, +- темп, ↑↓ уровень, Enter - ещё, Esc - выйти",
     };
 
     private static string Level(HitLevel level) => level switch

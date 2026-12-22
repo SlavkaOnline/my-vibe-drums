@@ -3,11 +3,11 @@ namespace Drums.Tui;
 public interface IKeyboard
 {
     /// <summary>Нажатая клавиша или null, если ничего не нажато.</summary>
-    ConsoleKey? TryRead();
+    ConsoleKeyInfo? TryRead();
 }
 
 public sealed class ConsoleKeyboard : IKeyboard
 {
-    public ConsoleKey? TryRead() =>
-        !Console.IsInputRedirected && Console.KeyAvailable ? Console.ReadKey(intercept: true).Key : null;
+    public ConsoleKeyInfo? TryRead() =>
+        !Console.IsInputRedirected && Console.KeyAvailable ? Console.ReadKey(intercept: true) : null;
 }

@@ -289,7 +289,7 @@ public sealed class TerminalAppTests : IDisposable
         var running = Run("play", "a");
 
         await Shows("готов");
-        _keyboard.Press(ConsoleKey.LeftArrow);
+        _keyboard.Type('-');
         await Shows("темп 199");
         _keyboard.Press(ConsoleKey.Spacebar);
         await Shows("отсчёт: 1");
@@ -341,6 +341,45 @@ public sealed class TerminalAppTests : IDisposable
         await Shows("проход 3");
         _keyboard.Press(ConsoleKey.Escape);
         await Shows("Переход к началу: чисто 0 из");
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task Bars_are_picked_on_the_notes_and_tempo_changes_while_playing()
+    {
+        using var kit = new VirtualDrumKit();
+        var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
+        await File.WriteAllTextAsync(
+            Path.Combine(lessons, "a.drum"),
+            "title: Мой бит\ntempo: 200\ntime: 2/4\ngrid: 8\n[1-4]\nSD | x-x- |",
+            TestContext.Current.CancellationToken);
+        Settings.Save(AppSettings.Default with
+        {
+            Device = kit.Name,
+            Kit = DrumKit.Empty.Assign(new Pad(Drum.Snare), [38]),
+            Click = new ModuleNote(10, 76, 110),
+            Metronome = MetronomeSettings.Default with { Source = ClickSource.Module },
+        });
+        var running = Run("play", "a");
+
+        await Shows("готов");
+        _keyboard.Press(ConsoleKey.RightArrow);
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("повтор 2-2");
+        _keyboard.Press(ConsoleKey.RightArrow, shift: true);
+        await Shows("повтор 2-3");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("проход 1");
+        _keyboard.Type('-');
+        await Shows("темп 200 → 199");
+        await Shows("темп 199 (100%)", after: "темп 200 → 199");
+        _keyboard.Press(ConsoleKey.Escape);
+        await Shows("Такты");
+        _keyboard.Press(ConsoleKey.Escape);
         _keyboard.Press(ConsoleKey.Escape);
         _keyboard.Press(ConsoleKey.Escape);
 
