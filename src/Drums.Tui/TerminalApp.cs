@@ -21,6 +21,11 @@ public sealed class TerminalApp(
     private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(33);
     private static readonly TimeSpan PracticeFrame = TimeSpan.FromMilliseconds(16);
 
+    private readonly FullScreen _screen = new(console);
+
+    // Сообщение, которое стёрлось бы вместе с экраном. Показывается на следующем.
+    private string? _notice;
+
     public async Task<int> RunAsync(CliCommand command) => command switch
     {
         OpenMenu => await WithSettings(_ => MenuAsync()),
@@ -54,8 +59,10 @@ public sealed class TerminalApp(
         const string filter = "Фильтр ложных ударов";
         const string exit = "Выход";
 
+        using var screen = _screen.Open();
         while (true)
         {
+            NextScreen();
             var choice = console.Prompt(new SelectionPrompt<string>().Title("[bold]Тренажёр[/]").AddChoices(lessons, past, metronome, setup, latency, filter, monitor, exit));
             switch (choice)
             {
@@ -121,7 +128,7 @@ public sealed class TerminalApp(
             case HistoryLoaded loaded:
                 return loaded.Practices;
             case HistoryUnavailable unavailable:
-                console.MarkupLineInterpolated($"[red]История недоступна: {unavailable.Reason}[/]");
+                Fail($"История недоступна: {unavailable.Reason}");
                 return null;
             default:
                 return null;
@@ -135,18 +142,23 @@ public sealed class TerminalApp(
             return Failure;
         }
 
-        console.Write(HistoryView.Render(practices, Ready(library.Load())));
+        console.Write(HistoryView.Render(practices, Ready(library.Load()), HistoryRows()));
         return Success;
     }
 
     private void ChooseHistory()
     {
-        while (Practices(null) is { } practices)
+        while (true)
         {
-            if (practices.Count == 0)
+            NextScreen();
+            if (Practices(null) is not { Count: > 0 } practices)
             {
-                console.Write(HistoryView.Render(practices, []));
-                console.WriteLine();
+                if (_notice is null)
+                {
+                    console.WriteLine("Пока ничего не сыграно");
+                    WaitForKey();
+                }
+
                 return;
             }
 
@@ -164,7 +176,9 @@ public sealed class TerminalApp(
                 return;
             }
 
+            NextScreen();
             History(choice.LessonId);
+            WaitForKey();
         }
     }
 
@@ -177,6 +191,8 @@ public sealed class TerminalApp(
     {
         while (true)
         {
+            NextScreen();
+
             // Уроки перечитываются каждый раз: файл могли поправить, пока приложение открыто.
             var entries = library.Load();
             if (LessonListView.Problems(entries) is { } problems)
@@ -212,6 +228,7 @@ public sealed class TerminalApp(
         using var desk = new PracticeDesk(clock, inputs, clicks, sound, history, time, settings, lesson);
         var view = new PracticeView(lesson, console.Profile.Capabilities.Unicode ? ScoreGlyphs.Unicode : ScoreGlyphs.Ascii);
         var shown = Draw();
+        using var screen = _screen.Open();
         await console.Live(shown).StartAsync(async live =>
         {
             live.Refresh();
@@ -271,6 +288,7 @@ public sealed class TerminalApp(
 
     private int SetUpFilter(AppSettings settings)
     {
+        NextScreen();
         console.MarkupLine("Ноль выключает порог. Сколько отсеяно, видно на экране проверки в настройке установки.");
         var velocity = Ask("Не учитывать удары слабее (0-127)", settings.Filter.MinVelocity, 127);
         var retrigger = Ask("Не учитывать повтор той же зоны раньше, мс (0-1000)", settings.Filter.RetriggerMs, 1000);
@@ -378,6 +396,7 @@ public sealed class TerminalApp(
             case [var only] when device is not null:
                 return only;
             default:
+                NextScreen();
                 return console.Prompt(new SelectionPrompt<MidiPort>()
                     .Title("Устройство")
                     .UseConverter(port => Markup.Escape(port.Name))
@@ -387,24 +406,66 @@ public sealed class TerminalApp(
 
     private int Fail(string problem)
     {
-        console.MarkupLineInterpolated($"[red]{problem}[/]");
+        if (_screen.IsOpen)
+        {
+            _notice = problem;
+        }
+        else
+        {
+            console.MarkupLineInterpolated($"[red]{problem}[/]");
+        }
+
         return Failure;
     }
+
+    /// <summary>Очищает экран и показывает сообщение с прошлого.</summary>
+    private void NextScreen()
+    {
+        _screen.Clear();
+        if (_notice is { } notice)
+        {
+            console.MarkupLineInterpolated($"[red]{notice}[/]");
+            _notice = null;
+        }
+    }
+
+    private void WaitForKey()
+    {
+        console.MarkupLine("[grey]любая клавиша - назад[/]");
+        while (keyboard.TryRead() is null)
+        {
+            Thread.Sleep(Frame);
+        }
+    }
+
+    /// <summary>На отдельном экране нет прокрутки, а в узком окне строка таблицы занимает до двух строк.</summary>
+    private int HistoryRows() => _screen.IsOpen
+        ? Math.Clamp((console.Profile.Height - 7) / (console.Profile.Width < 120 ? 2 : 1), 1, HistoryView.MaxRows)
+        : HistoryView.MaxRows;
 
     private async Task<int> MonitorAsync(IDrumInput input)
     {
         var monitor = new LiveMonitor(input);
         var running = monitor.RunAsync();
-        await console.Live(MonitorView.Render(input.Port, monitor.State)).StartAsync(async live =>
+        using (_screen.Open())
         {
-            while (!running.IsCompleted && !QuitPressed())
+            await console.Live(MonitorView.Render(input.Port, monitor.State)).StartAsync(async live =>
             {
-                live.UpdateTarget(MonitorView.Render(input.Port, monitor.State));
-                await Task.WhenAny(running, Task.Delay(Frame));
-            }
+                while (!running.IsCompleted && !QuitPressed())
+                {
+                    live.UpdateTarget(MonitorView.Render(input.Port, monitor.State));
+                    await Task.WhenAny(running, Task.Delay(Frame));
+                }
 
-            live.UpdateTarget(MonitorView.Render(input.Port, monitor.State));
-        });
+                live.UpdateTarget(MonitorView.Render(input.Port, monitor.State));
+            });
+        }
+
+        if (running.IsCompleted)
+        {
+            Fail("Монитор закрыт: устройство отключено");
+        }
+
         return Success;
     }
 
@@ -413,6 +474,7 @@ public sealed class TerminalApp(
     private async Task<int> SetUpAsync(IDrumInput input, AppSettings settings)
     {
         var setup = KitSetup.Start(settings.Kit, settings.Filter, settings.Draft);
+        using var screen = _screen.Open();
         var closed = await console.Live(KitSetupView.Render(input.Port, setup)).StartAsync(async live =>
         {
             live.Refresh();
@@ -474,6 +536,7 @@ public sealed class TerminalApp(
     {
         using var desk = new MetronomeDesk(clock, clicks, sound, settings);
         var state = desk.State;
+        using var screen = _screen.Open();
         await console.Live(MetronomeView.Render(state)).StartAsync(async live =>
         {
             live.Refresh();
@@ -516,6 +579,7 @@ public sealed class TerminalApp(
     {
         using var desk = new CalibrationDesk(clock, input, clicks, sound, settings);
         var state = desk.State;
+        using var screen = _screen.Open();
         await console.Live(CalibrationView.Render(state)).StartAsync(async live =>
         {
             live.Refresh();

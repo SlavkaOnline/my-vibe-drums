@@ -335,6 +335,7 @@ public sealed class PracticeView(Lesson lesson, ScoreGlyphs glyphs)
 
     private static string Level(HitLevel level) => level switch
     {
+        HitLevel.FirstSteps => "первые шаги",
         HitLevel.Medium => "средний",
         HitLevel.Strict => "строгий",
         _ => "новичок",

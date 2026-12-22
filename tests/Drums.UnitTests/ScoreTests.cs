@@ -8,6 +8,8 @@ public sealed class ScoreTests
     private const string Snares = "SD | x--- x--- x--- x--- |";
 
     [Theory]
+    [InlineData(HitLevel.FirstSteps, 50, Timing.Perfect)]
+    [InlineData(HitLevel.FirstSteps, -150, Timing.Early)]
     [InlineData(HitLevel.Beginner, 20, Timing.Perfect)]
     [InlineData(HitLevel.Beginner, 60, Timing.Late)]
     [InlineData(HitLevel.Beginner, -40, Timing.Early)]

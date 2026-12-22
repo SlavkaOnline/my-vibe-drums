@@ -67,7 +67,9 @@ public sealed class JsonSettingsStoreTests : IDisposable
     {
         File.WriteAllText(FilePath, "{ }");
 
-        Assert.Equal(FilterSettings.Default, Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings.Filter);
+        var settings = Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings;
+        Assert.Equal(FilterSettings.Default, settings.Filter);
+        Assert.Equal(HitLevel.Beginner, settings.Level);
     }
 
     [Theory]

@@ -13,6 +13,14 @@ public sealed class HitFilterTests
     public void Repeat_in_the_same_zone_is_dropped_until_the_interval_ends() =>
         Assert.Equal([0, 30], Passed(new(0, 30), (0, 38, 100), (29, 38, 100), (30, 38, 100)));
 
+    [Theory]
+    [InlineData(43, 27, 14, true)]
+    [InlineData(82, 34, 8, true)]
+    [InlineData(43, 27, 25, false)]
+    [InlineData(120, 34, 8, false)]
+    public void Weak_echo_right_after_a_hit_is_a_rebound(int gap, int first, int second, bool isDropped) =>
+        Assert.Equal(isDropped ? [0] : [0, gap], Passed(FilterSettings.Default, (0, 38, first), (gap, 38, second)));
+
     [Fact]
     public void Another_note_of_the_same_zone_is_a_repeat_too() =>
         Assert.Equal([0], Passed(new(0, 30), (0, 38, 100), (10, 39, 100)));
