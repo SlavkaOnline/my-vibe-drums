@@ -10,17 +10,20 @@ public sealed record WatchMidi(string? Device);
 
 public sealed record SetUpKit(string? Device);
 
+public sealed record OpenMetronome;
+
 public sealed record PlayNote(int Note, string? Device);
 
 public sealed record ShowHelp(string? Problem);
 
-public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit, PlayNote, ShowHelp)
+public union CliCommand(OpenMenu, ShowLessons, ShowDevices, WatchMidi, SetUpKit, OpenMetronome, PlayNote, ShowHelp)
 {
     public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
     {
         [] => new OpenMenu(),
         ["help" or "--help" or "-h"] => new ShowHelp(null),
         ["lessons"] => new ShowLessons(),
+        ["metronome"] => new OpenMetronome(),
         ["devices"] => new ShowDevices(),
         ["monitor"] => new WatchMidi(null),
         ["monitor", var device] => new WatchMidi(device),

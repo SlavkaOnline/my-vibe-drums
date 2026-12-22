@@ -64,6 +64,11 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
             return "фильтр: сила от 0 до 127, интервал от 0 до 1000 мс";
         }
 
+        if (file.Metronome is { } metronome && !ToMetronome(metronome).IsValid)
+        {
+            return "метроном: темп 30-240, громкость 0-100, отсчёт 1-4 такта, размер из 1-16 четвертей или восьмых";
+        }
+
         return file.Pedal is { } pedal && pedal.Closed == pedal.Open
             ? "у педали совпадают закрытое и открытое положения"
             : null;
@@ -75,7 +80,11 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
             (file.Pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
             file.Pedal),
         file.Click,
-        file.Filter ?? FilterSettings.Default);
+        file.Filter ?? FilterSettings.Default,
+        file.Metronome is { } metronome ? ToMetronome(metronome) : MetronomeSettings.Default);
+
+    private static MetronomeSettings ToMetronome(MetronomeLine line) => new(
+        line.Tempo, new TimeSignature(line.Beats, line.Unit), line.Division, line.Accent, line.Volume, line.CountInBars, line.Source, line.AudioOutput);
 
     private static SettingsFile ToFile(AppSettings settings) => new()
     {
@@ -84,6 +93,16 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         Pedal = settings.Kit.Pedal,
         Click = settings.Click,
         Filter = settings.Filter,
+        Metronome = new MetronomeLine(
+            settings.Metronome.Tempo,
+            settings.Metronome.Time.Beats,
+            settings.Metronome.Time.Unit,
+            settings.Metronome.Division,
+            settings.Metronome.Accent,
+            settings.Metronome.Volume,
+            settings.Metronome.CountInBars,
+            settings.Metronome.Source,
+            settings.Metronome.AudioOutput),
     };
 
     private sealed record SettingsFile
@@ -97,7 +116,20 @@ public sealed class JsonSettingsStore(string home) : ISettingsStore
         public ModuleNote? Click { get; init; }
 
         public FilterSettings? Filter { get; init; }
+
+        public MetronomeLine? Metronome { get; init; }
     }
+
+    private sealed record MetronomeLine(
+        int Tempo = 80,
+        int Beats = 4,
+        int Unit = 4,
+        ClickDivision Division = ClickDivision.Quarters,
+        bool Accent = true,
+        int Volume = 80,
+        int CountInBars = 1,
+        ClickSource Source = ClickSource.Computer,
+        string? AudioOutput = null);
 
     private sealed record PadLine(int Note, Drum Drum, Zone Zone = Zone.Main, Opening Opening = Opening.None);
 }

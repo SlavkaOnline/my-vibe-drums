@@ -159,6 +159,41 @@ public sealed class TerminalAppTests : IDisposable
     }
 
     [Fact]
+    public async Task Метроном_играет_через_модуль_после_подтверждения_и_запоминает_выбор()
+    {
+        using var kit = new VirtualDrumKit();
+        var lastOutput = new ClickOutputs(new StopwatchClock()).AudioOutputs().LastOrDefault()?.Name;
+        var initial = MetronomeSettings.Default with { AudioOutput = lastOutput };
+        Settings.Save(AppSettings.Default with { Device = kit.Name, Metronome = initial });
+        var running = Run("metronome");
+
+        await Shows("Темп");
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("81");
+        for (var row = 0; row < 6; row++)
+        {
+            _keyboard.Press(ConsoleKey.DownArrow);
+        }
+
+        // Модуль стоит в списке после всех звуковых выходов.
+        _keyboard.Press(ConsoleKey.RightArrow);
+        await Shows("Модуль сыграл ноту 76");
+        _keyboard.Press(ConsoleKey.DownArrow);
+        await Shows("Модуль сыграл ноту 77");
+        _keyboard.Press(ConsoleKey.Enter);
+        await Shows("MIDI-нота 77, играет модуль");
+        _keyboard.Press(ConsoleKey.Spacebar);
+        await Shows("такт 1");
+        _keyboard.Press(ConsoleKey.Escape);
+
+        Assert.Equal(0, await running.WaitAsync(Patience, TestContext.Current.CancellationToken));
+        var saved = Assert.IsType<SettingsLoaded>(Settings.Load().Value).Settings;
+        Assert.Equal(initial with { Tempo = 81, Source = ClickSource.Module }, saved.Metronome);
+        Assert.Equal(77, saved.Click?.Note);
+        Assert.Equal(kit.Name, saved.Device);
+    }
+
+    [Fact]
     public async Task Библиотека_показывает_уроки_и_причины_ошибок()
     {
         var lessons = Directory.CreateDirectory(Path.Combine(_home, "lessons")).FullName;
@@ -216,7 +251,8 @@ public sealed class TerminalAppTests : IDisposable
             Out = new AnsiConsoleOutput(_screen),
         });
         console.Profile.Width = 200;
-        var app = new TerminalApp(console, new MidiDrumInputs(new StopwatchClock()), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home));
+        var clock = new StopwatchClock();
+        var app = new TerminalApp(console, new MidiDrumInputs(clock), new MidiModuleSound(), Settings, _keyboard, new FileLessonLibrary(_home), new ClickOutputs(clock), clock);
         return app.RunAsync(CliCommand.Parse(args));
     }
 }
