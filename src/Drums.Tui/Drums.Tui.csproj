@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>drums</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Drums.App/Drums.App.csproj" />
+    <ProjectReference Include="../Drums.Infrastructure/Drums.Infrastructure.csproj" />
+    <PackageReference Include="Spectre.Console" />
+  </ItemGroup>
+</Project>

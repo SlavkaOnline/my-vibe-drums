@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Drums.Core/Drums.Core.csproj" />
+  </ItemGroup>
+</Project>

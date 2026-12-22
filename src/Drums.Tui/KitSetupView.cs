@@ -1,0 +1,120 @@
+using System.Collections.Immutable;
+using Drums.App;
+using Drums.Core;
+using Spectre.Console;
+using Spectre.Console.Rendering;
+
+namespace Drums.Tui;
+
+/// <summary>Рисует снимок настройки. Состояния не хранит.</summary>
+public static class KitSetupView
+{
+    public static IRenderable Render(MidiPort port, KitSetup setup)
+    {
+        var status = setup.IsConnected ? "[green]подключено[/]" : "[red]отключено, подтверждённое можно сохранить[/]";
+        return new Rows(
+            new Markup($"[bold]Настройка установки[/]  {Markup.Escape(port.Name)} {status}"),
+            Zones(setup),
+            new Text(""),
+            new Rows(Stage(setup).Select(line => new Markup(line))));
+    }
+
+    private static Table Zones(KitSetup setup)
+    {
+        var table = new Table().NoBorder().HideHeaders().AddColumns("", "");
+        var half = (KitSetup.Steps.Count + 1) / 2;
+        for (var row = 0; row < half; row++)
+        {
+            table.AddRow(Zone(setup, row), row + half < KitSetup.Steps.Count ? Zone(setup, row + half) : "");
+        }
+
+        return table;
+    }
+
+    private static string Zone(KitSetup setup, int index)
+    {
+        var step = KitSetup.Steps[index];
+        var value = step switch
+        {
+            AssignPad assign => Notes(setup.Kit, assign.Pad),
+            MeasurePedal => setup.Kit.Pedal is { } pedal ? $"[green]{pedal.Closed}-{pedal.Open}[/]" : "[grey]-[/]",
+        };
+        var title = step.Title.PadRight(24);
+        return index == setup.Selected ? $"[bold yellow]> {title}[/]{value}" : $"  {title}{value}";
+    }
+
+    private static string Notes(DrumKit kit, Pad pad)
+    {
+        var notes = kit.NotesOf(pad);
+        if (notes.IsEmpty)
+        {
+            return "[grey]-[/]";
+        }
+
+        var byPedal = pad.Opening is not Opening.None && notes.Any(note => kit.Pads[note].Opening is Opening.None);
+        return $"[green]{string.Join(", ", notes)}[/]{(byPedal ? " [grey]по педали[/]" : "")}";
+    }
+
+    private static ImmutableList<string> Stage(KitSetup setup) => setup.Stage switch
+    {
+        Listening =>
+        [
+            $"[bold]{setup.Step.Title}[/]: {setup.Step.Hint}",
+            .. Reading(setup),
+            "[grey]Enter - верно, пробел - переиграть, Backspace - такой зоны нет[/]",
+            "[grey]стрелки вверх и вниз - другая зона без изменений, Esc - к проверке[/]",
+        ],
+        ConfirmReplace replace =>
+        [
+            $"[yellow]Нота {string.Join(", ", replace.Notes)} уже назначена: {Title(replace.Owner)}[/]",
+            "Возможно, удар пришёлся не туда или модуль не различает эти зоны.",
+            $"[grey]Enter - отдать зоне «{setup.Step.Title}», пробел - переиграть[/]",
+        ],
+        Reviewing =>
+        [
+            "[bold]Проверка[/]: бейте по любым зонам и сверяйте с тем, что распознано",
+            Recognized(setup.LastHit),
+            "[grey]стрелки вверх и вниз - выбрать зону, Enter - настроить её заново[/]",
+            "[grey]Backspace - очистить зону, Esc - закончить[/]",
+        ],
+        AskSave =>
+        [
+            "[bold]Сохранить настройку?[/]",
+            "[grey]Enter - сохранить, Backspace - выйти без сохранения, Esc - вернуться[/]",
+        ],
+        SetupClosed closed => [closed.Save ? "[green]Настройка сохранена[/]" : "Настройка не изменена"],
+    };
+
+    private static ImmutableList<string> Reading(KitSetup setup) => setup.Reading switch
+    {
+        Silence => ["[grey]пока тихо[/]"],
+        HeardNotes { Notes: [var only] } => [$"Слышу: [bold]{Describe(only)}[/]"],
+        HeardNotes heard =>
+        [
+            $"Слышу несколько: [bold]{string.Join("; ", heard.Notes.Select(Describe))}[/]",
+            $"[yellow]Enter возьмёт только ноту {heard.Notes[0].Note}, Tab возьмёт все. Если задели соседний пэд, переиграйте.[/]",
+        ],
+        HeardPedal pedal =>
+        [
+            $"Слышу: [bold]контроллер {pedal.Range.Controller}, сейчас {pedal.Now}[/]",
+            $"закрыт = {pedal.Range.Closed}, открыт = {pedal.Range.Open}",
+        ],
+    };
+
+    private static string Describe(NoteSummary note) =>
+        $"нота {note.Note}, ударов {note.Hits}, сила {note.MinVelocity}-{note.MaxVelocity}";
+
+    private static string Recognized(Recognition? hit) => hit switch
+    {
+        null => "[grey]распознано: пока ничего[/]",
+        KnownPad known => $"распознано: [bold green]{Title(known.Pad)}[/]",
+        UnknownNote unknown => $"[red]нота {unknown.Note} никому не назначена[/]",
+    };
+
+    private static string Title(Pad pad)
+    {
+        var titles = KitSetup.Steps.Select(step => step is AssignPad assign ? assign : null).OfType<AssignPad>().ToList();
+        return titles.Find(step => step.Pad == pad)?.Title
+            ?? $"{titles.First(step => step.Pad.Drum == pad.Drum && step.Pad.Zone == pad.Zone).Title} (открытие по педали)";
+    }
+}

@@ -1,0 +1,31 @@
+namespace Drums.Tui;
+
+public sealed record OpenMenu;
+
+public sealed record ShowDevices;
+
+public sealed record WatchMidi(string? Device);
+
+public sealed record SetUpKit(string? Device);
+
+public sealed record PlayNote(int Note, string? Device);
+
+public sealed record ShowHelp(string? Problem);
+
+public union CliCommand(OpenMenu, ShowDevices, WatchMidi, SetUpKit, PlayNote, ShowHelp)
+{
+    public static CliCommand Parse(ReadOnlySpan<string> args) => args switch
+    {
+        [] => new OpenMenu(),
+        ["help" or "--help" or "-h"] => new ShowHelp(null),
+        ["devices"] => new ShowDevices(),
+        ["monitor"] => new WatchMidi(null),
+        ["monitor", var device] => new WatchMidi(device),
+        ["setup"] => new SetUpKit(null),
+        ["setup", var device] => new SetUpKit(device),
+        ["click", var note, .. { Length: <= 1 } rest] when int.TryParse(note, out var number) && number is >= 0 and <= 127
+            => new PlayNote(number, rest is [var device] ? device : null),
+        ["click", ..] => new ShowHelp("Для click нужен номер ноты от 0 до 127"),
+        _ => new ShowHelp($"Неизвестная команда: {string.Join(" ", args!)}"),
+    };
+}

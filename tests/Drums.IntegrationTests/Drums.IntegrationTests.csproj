@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Drums.Tui/Drums.Tui.csproj" />
+    <ProjectReference Include="../../src/Drums.Infrastructure/Drums.Infrastructure.csproj" />
+    <ProjectReference Include="../Drums.TestKit/Drums.TestKit.csproj" />
+    <PackageReference Include="Melanchall.DryWetMidi" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

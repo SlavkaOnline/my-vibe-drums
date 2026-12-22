@@ -1,0 +1,94 @@
+using System.Collections.Immutable;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Drums.App;
+using Drums.Core;
+
+namespace Drums.Infrastructure;
+
+/// <summary>Настройки в файле settings.json, который можно править вручную.</summary>
+public sealed class JsonSettingsStore(string home) : ISettingsStore
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private readonly string _path = Path.Combine(home, "settings.json");
+
+    public SettingsResult Load()
+    {
+        try
+        {
+            var file = JsonSerializer.Deserialize<SettingsFile>(File.ReadAllText(_path), Json) ?? new SettingsFile();
+            return Problem(file) is { } problem ? new SettingsBroken(_path, problem) : new SettingsLoaded(ToSettings(file));
+        }
+        catch (Exception missing) when (missing is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return new SettingsMissing();
+        }
+        catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new SettingsBroken(_path, error.Message);
+        }
+    }
+
+    public void Save(AppSettings settings)
+    {
+        Directory.CreateDirectory(home);
+
+        // Запись через соседний файл: сбой посередине не испортит прежние настройки.
+        var draft = _path + ".tmp";
+        File.WriteAllText(draft, JsonSerializer.Serialize(ToFile(settings), Json));
+        File.Move(draft, _path, overwrite: true);
+    }
+
+    private static string? Problem(SettingsFile file)
+    {
+        var pads = file.Pads ?? [];
+        if (pads.FirstOrDefault(pad => pad.Note is < 0 or > 127) is { } outside)
+        {
+            return $"нота {outside.Note} вне диапазона 0-127";
+        }
+
+        if (pads.GroupBy(pad => pad.Note).FirstOrDefault(group => group.Count() > 1) is { } repeated)
+        {
+            return $"нота {repeated.Key} назначена дважды";
+        }
+
+        return file.Pedal is { } pedal && pedal.Closed == pedal.Open
+            ? "у педали совпадают закрытое и открытое положения"
+            : null;
+    }
+
+    private static AppSettings ToSettings(SettingsFile file) => new(
+        file.Device,
+        new DrumKit(
+            (file.Pads ?? []).ToImmutableSortedDictionary(pad => pad.Note, pad => new Pad(pad.Drum, pad.Zone, pad.Opening)),
+            file.Pedal),
+        file.Click);
+
+    private static SettingsFile ToFile(AppSettings settings) => new()
+    {
+        Device = settings.Device,
+        Pads = [.. settings.Kit.Pads.Select(entry => new PadLine(entry.Key, entry.Value.Drum, entry.Value.Zone, entry.Value.Opening))],
+        Pedal = settings.Kit.Pedal,
+        Click = settings.Click,
+    };
+
+    private sealed record SettingsFile
+    {
+        public string? Device { get; init; }
+
+        public List<PadLine>? Pads { get; init; }
+
+        public PedalRange? Pedal { get; init; }
+
+        public ModuleNote? Click { get; init; }
+    }
+
+    private sealed record PadLine(int Note, Drum Drum, Zone Zone = Zone.Main, Opening Opening = Opening.None);
+}

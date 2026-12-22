@@ -1,0 +1,47 @@
+using Drums.App;
+using Drums.Core;
+using Drums.Infrastructure;
+
+namespace Drums.IntegrationTests;
+
+public sealed class JsonSettingsStoreTests : IDisposable
+{
+    private readonly string _home = Directory.CreateTempSubdirectory("drums-test-").FullName;
+
+    private string FilePath => Path.Combine(_home, "settings.json");
+
+    public void Dispose() => Directory.Delete(_home, recursive: true);
+
+    [Fact]
+    public void Сохранённое_читается_без_потерь()
+    {
+        var kit = DrumKit.Empty
+            .Assign(new Pad(Drum.Snare, Zone.Rim), [40, 37])
+            .Assign(new Pad(Drum.HiHat, Zone.Edge, Opening.Open), [26]) with { Pedal = new PedalRange(4, 127, 0, 0.3) };
+
+        new JsonSettingsStore(_home).Save(new AppSettings("NUX", kit, new ModuleNote(10, 76, 110)));
+
+        var loaded = Assert.IsType<SettingsLoaded>(new JsonSettingsStore(_home).Load().Value).Settings;
+        Assert.Equal("NUX", loaded.Device);
+        Assert.Equal(kit.Pads, loaded.Kit.Pads);
+        Assert.Equal(kit.Pedal, loaded.Kit.Pedal);
+        Assert.Equal(new ModuleNote(10, 76, 110), loaded.Click);
+        Assert.Equal([FilePath], Directory.GetFiles(_home));
+    }
+
+    [Theory]
+    [InlineData("{", "")]
+    [InlineData("""{ "pads": [ { "note": 38, "drum": "Snare" }, { "note": 38, "drum": "Kick" } ] }""", "38")]
+    [InlineData("""{ "pads": [ { "note": 300, "drum": "Snare" } ] }""", "300")]
+    [InlineData("""{ "pads": [ { "note": 38, "drum": "Гонг" } ] }""", "")]
+    [InlineData("""{ "pedal": { "controller": 4, "closed": 5, "open": 5 } }""", "педал")]
+    public void Ошибка_в_файле_объясняется(string json, string reason)
+    {
+        File.WriteAllText(FilePath, json);
+
+        var broken = Assert.IsType<SettingsBroken>(new JsonSettingsStore(_home).Load().Value);
+
+        Assert.Equal(FilePath, broken.Path);
+        Assert.Contains(reason, broken.Reason);
+    }
+}
