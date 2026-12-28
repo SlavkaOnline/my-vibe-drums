@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>drums-web</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../Drums.App/Drums.App.csproj" />
+    <ProjectReference Include="../Drums.Infrastructure/Drums.Infrastructure.csproj" />
+    <PackageReference Include="QRCoder" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Страница лежит внутри сборки, чтобы программа не зависела от текущей папки. -->
+    <EmbeddedResource Include="Page/*" LogicalName="page/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

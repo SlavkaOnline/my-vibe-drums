@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../src/Drums.Infrastructure/Drums.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Drums.Web/Drums.Web.csproj" />
+    <ProjectReference Include="../Drums.TestKit/Drums.TestKit.csproj" />
+    <PackageReference Include="Microsoft.Playwright" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../Drums.IntegrationTests/WebStand.cs" Link="WebStand.cs" />
+    <Content Include="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

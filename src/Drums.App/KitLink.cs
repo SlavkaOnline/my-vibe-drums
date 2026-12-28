@@ -10,7 +10,7 @@ public union KitLink(Connected, KitMissing)
         var port = device is null ? null : KitNames.Closest(inputs.List(), port => port.Name, device);
         if (port is null)
         {
-            return new KitMissing("Установка не подключена. Включите модуль, проверьте кабель и нажмите пробел ещё раз.");
+            return new KitMissing("Установка не подключена. Включите модуль, проверьте кабель и попробуйте ещё раз.");
         }
 
         return inputs.Connect(port.Id) switch

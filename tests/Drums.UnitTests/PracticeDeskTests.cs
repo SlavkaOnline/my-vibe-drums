@@ -61,6 +61,47 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
+    public void Tempo_is_set_by_number_before_playing_and_on_pause()
+    {
+        using var desk = Open(_settings);
+        desk.SetTempo(72);
+        Assert.Equal(72, desk.State.Plan.Tempo);
+
+        desk.Press(PracticeKey.Toggle);
+        desk.SetTempo(80);
+        Assert.Equal((80, null), (desk.State.Run!.Tempo, desk.State.Run.NextTempo));
+
+        desk.Press(PracticeKey.Toggle);
+        desk.SetTempo(75);
+        Assert.Equal((75, 75), (desk.State.Run!.Tempo, desk.State.Plan.Tempo));
+    }
+
+    [Fact]
+    public void Tempo_set_while_playing_starts_with_the_next_bar()
+    {
+        using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
+        desk.Press(PracticeKey.Toggle);
+        _clock.Advance(TimeSpan.FromSeconds(5));
+        Assert.True(SpinWait.SpinUntil(() => desk.State.Run?.Stage is PlayingLesson, TimeSpan.FromSeconds(5)));
+
+        desk.SetTempo(65);
+        Assert.Equal((60, 65), (desk.State.Run!.Tempo, desk.State.Run.NextTempo));
+        desk.SetTempo(70);
+        Assert.Equal((60, 70), (desk.State.Run!.Tempo, desk.State.Run.NextTempo));
+    }
+
+    [Theory]
+    [InlineData(500, 240)]
+    [InlineData(-5, 30)]
+    public void Tempo_set_by_number_stays_within_limits(int asked, int expected)
+    {
+        using var desk = Open(_settings);
+        desk.SetTempo(asked);
+
+        Assert.Equal(expected, desk.State.Plan.Tempo);
+    }
+
+    [Fact]
     public void Plain_arrows_change_tempo_and_the_whole_lesson_is_played()
     {
         using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");

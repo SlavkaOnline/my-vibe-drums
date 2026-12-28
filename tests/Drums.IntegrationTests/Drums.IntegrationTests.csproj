@@ -4,8 +4,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Drums.Tui/Drums.Tui.csproj" />
+    <ProjectReference Include="../../src/Drums.Web/Drums.Web.csproj" />
     <ProjectReference Include="../../src/Drums.Infrastructure/Drums.Infrastructure.csproj" />
     <ProjectReference Include="../Drums.TestKit/Drums.TestKit.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Melanchall.DryWetMidi" />
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
