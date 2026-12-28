@@ -1,6 +1,6 @@
 using Drums.Core;
 
-namespace Drums.Tui;
+namespace Drums.App;
 
 public static class DrumNames
 {

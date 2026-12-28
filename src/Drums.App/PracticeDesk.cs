@@ -165,6 +165,17 @@ public sealed class PracticeDesk : IDisposable
         }
     }
 
+    /// <summary>Ставит темп числом. Во время игры он начинается так же, как от клавиш: со следующего такта.</summary>
+    public void SetTempo(int tempo)
+    {
+        _problem = null;
+        var current = State is { IsActive: true, Run: { } run } ? run.NextTempo ?? run.Tempo : _plan.Tempo;
+        if (Math.Clamp(tempo, Lesson.MinTempo, Lesson.MaxTempo) - current is not 0 and var by)
+        {
+            ChangeTempo(by);
+        }
+    }
+
     public void Dispose() => Close();
 
     private void ChangeTempo(int by)
@@ -274,7 +285,7 @@ public sealed class PracticeDesk : IDisposable
 
         if (_output?.Problem is not null)
         {
-            _problem = "Звук клика пропал. Остановите урок клавишей Esc и начните заново.";
+            _problem = "Звук клика пропал. Остановите урок и начните заново.";
             return;
         }
 

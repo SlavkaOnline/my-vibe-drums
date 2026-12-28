@@ -1,0 +1,155 @@
+:root {
+  color-scheme: light dark;
+  --paper: #faf8f4;
+  --ink: #1d1c1a;
+  --dim: #6b6760;
+  --line: #b9b4aa;
+  --panel: #eeeae2;
+  --accent: #b4461e;
+  --on-accent: #fff;
+  --good: #19752f;
+  --warn: #946200;
+  --bad: #c0201d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #17171a;
+    --ink: #eceae5;
+    --dim: #a19d95;
+    --line: #55534f;
+    --panel: #26262b;
+    --accent: #f08a5d;
+    --on-accent: #1d1c1a;
+    --good: #63cf7c;
+    --warn: #f0c04a;
+    --bad: #ff7b72;
+  }
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; }
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.4 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  overflow-x: hidden;
+}
+
+button {
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+button:active { filter: brightness(0.9); }
+button:disabled { opacity: 0.4; }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button.main { background: var(--accent); color: var(--on-accent); font-size: 20px; }
+
+.banner {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2;
+  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
+  background: var(--bad);
+  color: var(--paper);
+  text-align: center;
+  font-weight: 600;
+}
+.problem { color: var(--bad); }
+.message { display: grid; place-content: center; gap: 12px; height: 100%; padding: 24px; text-align: center; }
+
+#lessons { max-width: 760px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px 32px; }
+#lessons h1 { margin-bottom: 12px; }
+#lessons h2 { margin: 24px 0 8px; font-size: 17px; }
+#lessons ul { padding: 0; list-style: none; }
+#lesson-list li { margin-bottom: 8px; }
+#lesson-list button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; padding: 10px 16px; text-align: left; }
+#lesson-list small { flex: none; color: var(--dim); font-size: 14px; font-weight: 400; }
+#broken-list li { margin-bottom: 8px; color: var(--dim); overflow-wrap: anywhere; }
+
+#practice {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+#practice header { display: flex; align-items: center; gap: 12px; padding: 4px 12px 4px 4px; }
+#back { background: none; font-size: 28px; }
+#title { flex: 1; min-width: 0; overflow: hidden; font-size: 17px; text-overflow: ellipsis; white-space: nowrap; }
+#percent { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#stage { color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+#sheet { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+#score { position: absolute; inset: 0; overflow: hidden; }
+#score svg { display: block; transition: transform 0.18s ease-out; }
+#count {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  color: var(--accent);
+  font-size: min(45vh, 45vw);
+  font-weight: 800;
+  opacity: 0.75;
+  pointer-events: none;
+}
+#note { min-height: 1.4em; padding: 0 16px; color: var(--dim); text-align: center; }
+#note.bad { color: var(--bad); font-weight: 600; }
+#hint { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 16px; color: var(--dim); font-size: 14px; }
+
+#practice footer { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; padding: 8px 12px; }
+#tempo, #actions { display: flex; align-items: center; gap: 8px; }
+#actions { flex: 1 1 300px; max-width: 640px; }
+#actions button { flex: 1; }
+#actions .main { flex: 2; }
+#tempo-value { min-width: 88px; text-align: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+#outcome { position: absolute; inset: 0; overflow-y: auto; padding: 8px 16px; background: var(--paper); }
+#outcome > * { max-width: 760px; margin: 0 auto 12px; }
+#success { font-size: 56px; font-weight: 800; line-height: 1.1; }
+#outcome-bars, #outcome-drums { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 20px; padding: 0; list-style: none; }
+.place { display: grid; grid-template-columns: 76px 1fr 48px; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.place meter { width: 100%; height: 14px; }
+.place.worst { color: var(--accent); font-weight: 700; }
+
+/* Ноты */
+.staff { stroke: var(--line); }
+.bar-line { stroke: var(--dim); }
+.stem { stroke: var(--ink); stroke-width: 1.3; fill: none; }
+.beam { fill: var(--ink); }
+.rest { stroke: var(--dim); stroke-width: 1.8; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.solid { fill: var(--dim); stroke: none; }
+.small { fill: var(--dim); font: 10px system-ui, sans-serif; text-anchor: middle; }
+.legend { fill: var(--dim); font: 9px system-ui, sans-serif; text-anchor: end; }
+.time { fill: var(--ink); font: 700 21px Georgia, serif; text-anchor: middle; }
+.head { color: var(--ink); }
+.head .shape { fill: currentColor; stroke: currentColor; }
+.head .cross { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.head .paren { fill: none; stroke: var(--ink); stroke-width: 1.1; }
+.head .sign { fill: currentColor; font: 800 10px system-ui, sans-serif; text-anchor: middle; }
+.head.perfect { color: var(--good); }
+.head.early, .head.late { color: var(--warn); }
+.head.wrong { color: var(--bad); }
+.extra { fill: var(--bad); font: 800 13px system-ui, sans-serif; text-anchor: middle; }
+.cursor { fill: var(--accent); opacity: 0.45; }
+
+@media (max-height: 480px) {
+  #practice header button { min-height: 44px; }
+  #practice footer { flex-wrap: nowrap; padding: 4px 12px; }
+  #success { font-size: 36px; }
+}
+@media (prefers-reduced-motion: reduce) { #score svg { transition: none; } }
