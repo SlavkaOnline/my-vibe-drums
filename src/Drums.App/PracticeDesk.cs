@@ -176,6 +176,16 @@ public sealed class PracticeDesk : IDisposable
         }
     }
 
+    /// <summary>Весь урок по кругу до остановки или один раз. Во время игры и на итоге не меняется.</summary>
+    public void LoopWhole(bool isOn)
+    {
+        if (State is { IsActive: false, ShowsOutcome: false })
+        {
+            _problem = null;
+            _plan = isOn ? _plan with { IsLoop = true, FromBar = 1, ToBar = _plan.Bars, Passes = 0 } : _plan with { IsLoop = false };
+        }
+    }
+
     public void Dispose() => Close();
 
     private void ChangeTempo(int by)

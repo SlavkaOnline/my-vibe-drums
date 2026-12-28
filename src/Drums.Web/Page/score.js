@@ -46,6 +46,8 @@ export class ScoreView {
   #first = 0;
   #offset = '';
   #tick = 0;
+  #isNextPass = false;
+  #tail = 0;
 
   /** @param {HTMLElement} box */
   constructor(box) {
@@ -53,7 +55,7 @@ export class ScoreView {
   }
 
   /** Строит ноты заново: новый урок, другие такты или другой размер экрана. */
-  draw(score, fromTick, toTick) {
+  draw(score, fromTick, toTick, repeats) {
     this.score = score;
     this.#first = fromTick / score.barTicks;
     const bars = score.bars.slice(this.#first, toTick / score.barTicks);
@@ -62,16 +64,28 @@ export class ScoreView {
       return;
     }
 
-    const plan = arrange(bars.map((bar) => barWidth(bar, score.barTicks)), width, height);
+    const plan = arrange(bars.map((bar) => barWidth(bar, score.barTicks)), width, height, repeats);
     this.#plan = plan;
     this.#heads.clear();
     this.#results = '';
     this.#offset = '';
     const last = plan.rows[0].bars.at(-1);
-    const across = plan.isStrip ? last.x + last.width + RIGHT : width / plan.zoom;
-    const tall = plan.rows.length * ROW_HEIGHT;
+    const end = last.x + last.width;
+    const isLong = plan.isStrip || plan.rows.length > this.#fit();
+
+    // При повторе за последним тактом снова видно начало, чтобы первый такт не появлялся внезапно.
+    this.#tail = repeats && isLong && !plan.isStrip ? 1 : 0;
+    const again = repeats && plan.isStrip ? nextPass(plan.rows[0].bars, end, end + width / plan.zoom) : [];
+    const across = plan.isStrip ? (again.at(-1) ?? last).x + (again.at(-1) ?? last).width + RIGHT : width / plan.zoom;
+    const tall = (plan.rows.length + this.#tail) * ROW_HEIGHT;
     this.#svg = make('svg', { viewBox: `0 0 ${across} ${tall}`, width: across * plan.zoom, height: tall * plan.zoom, role: 'img', 'aria-label': `Ноты урока ${score.title}` });
     plan.rows.forEach((row, index) => this.#row(row, bars, make('g', { transform: `translate(0 ${index * ROW_HEIGHT})`, class: 'row' }, this.#svg)));
+    if (this.#tail || again.length) {
+      const place = this.#tail ? `translate(0 ${plan.rows.length * ROW_HEIGHT})` : '';
+      this.#isNextPass = true;
+      this.#row(this.#tail ? plan.rows[0] : { bars: again }, bars, make('g', { transform: place, class: 'next-pass' }, this.#svg));
+      this.#isNextPass = false;
+    }
     this.#extras = make('g', {}, this.#svg);
     this.#cursor = make('rect', { class: 'cursor', x: -2, width: 4, y: 8, height: ROW_HEIGHT - 12, rx: 2 }, this.#svg);
     // Место ставится до показа, иначе после поворота экрана строки проехали бы от начала урока.
@@ -101,6 +115,8 @@ export class ScoreView {
 
   /** Двигает ползунок и показывает строку, в которой он стоит. */
   moveTo(tick) {
+    // Новый проход: начало уже стояло на этом месте, ехать к нему через весь урок не нужно.
+    const isBack = tick < this.#tick;
     this.#tick = tick;
     const spot = this.#spot(tick);
     if (!spot) {
@@ -114,13 +130,17 @@ export class ScoreView {
       const end = Math.max(0, this.#svg.width.baseVal.value - this.#box.clientWidth);
       offset = `translateX(${-Math.min(end, (spot.bar.x - left) * zoom)}px)`;
     } else {
-      const fit = Math.max(1, Math.floor(this.#box.clientHeight / (ROW_HEIGHT * zoom)));
-      offset = `translateY(${-Math.min(spot.row, Math.max(0, rows.length - fit)) * ROW_HEIGHT * zoom}px)`;
+      offset = `translateY(${-Math.min(spot.row, Math.max(0, rows.length + this.#tail - this.#fit())) * ROW_HEIGHT * zoom}px)`;
     }
     if (offset !== this.#offset) {
       this.#offset = offset;
+      this.#svg.style.transition = isBack ? 'none' : '';
       this.#svg.style.transform = offset;
     }
+  }
+
+  #fit() {
+    return Math.max(1, Math.floor(this.#box.clientHeight / (ROW_HEIGHT * this.#plan.zoom)));
   }
 
   #spot(tick) {
@@ -143,20 +163,24 @@ export class ScoreView {
   #row(row, bars, parent) {
     const { left } = this.#plan;
     const end = row.bars.at(-1).x + row.bars.at(-1).width - BAR_LINE;
-    const from = left - 30;
+    // Продолжение в той же строке размера и подписей не повторяет.
+    const isGoingOn = this.#plan.isStrip && this.#isNextPass;
+    const from = isGoingOn ? row.bars[0].x - BAR_LINE : left - 30;
     for (let place = TOP_LINE; place <= BOTTOM_LINE; place += 2) {
       make('line', { class: 'staff', x1: from, x2: end, y1: placeY(place), y2: placeY(place) }, parent);
     }
-    if (left > 60) {
+    if (left > 60 && !isGoingOn) {
       for (const drum of this.score.drums) {
         make('text', { class: 'legend', x: from - 4, y: placeY(drum.place) + 3 }, parent, drum.name);
       }
     }
-    make('text', { class: 'time', x: from + 9, y: placeY(4) - 2 }, parent, this.score.beats);
-    make('text', { class: 'time', x: from + 9, y: placeY(8) - 2 }, parent, this.score.unit);
+    if (!isGoingOn) {
+      make('text', { class: 'time', x: from + 9, y: placeY(4) - 2 }, parent, this.score.beats);
+      make('text', { class: 'time', x: from + 9, y: placeY(8) - 2 }, parent, this.score.unit);
+    }
 
     for (const { index, x, width } of row.bars) {
-      this.#bar(bars[index], this.#first + index, x, width, make('g', { class: 'bar', 'data-bar': this.#first + index + 1 }, parent));
+      this.#bar(bars[index], this.#first + index, x, width, make('g', this.#isNextPass ? { 'data-next': this.#first + index + 1 } : { class: 'bar', 'data-bar': this.#first + index + 1 }, parent));
     }
   }
 
@@ -238,11 +262,26 @@ export class ScoreView {
       make('circle', { class: 'rest open', cx: x, cy: HANDS_BEAM - 8 - (head.stroke === 'accent' ? 9 : 0), r: 3.2 }, parent);
     }
 
+    if (this.#isNextPass) {
+      return;
+    }
+
     // Знак стоит с той стороны, где нет штиля.
     const side = isUp ? -10 : 10;
     const sign = make('text', { class: 'sign', x: side, y: head.stroke === 'ghost' ? -4 : 3 }, group, '');
     this.#heads.set(head.note, { group, sign, side });
   }
+}
+
+/** Такты следующего прохода, пока они не займут место до указанной границы. */
+function nextPass(bars, from, until) {
+  const again = [];
+  for (let x = from; x < until; ) {
+    const { index, width } = bars[again.length % bars.length];
+    again.push({ index, x, width });
+    x += width;
+  }
+  return again;
 }
 
 function drawBeam(from, to, y, isUp, parent) {

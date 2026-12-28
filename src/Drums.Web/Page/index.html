@@ -50,12 +50,15 @@
         <ul id="outcome-drums" aria-label="Барабаны"></ul>
       </section>
     </div>
-    <p id="note" role="status"></p>
+    <div id="line">
+      <p id="note" role="status"></p>
+      <button id="menu" type="button" aria-controls="controls"></button>
+    </div>
     <div id="hint" hidden>
       <p id="hint-text"></p>
       <button id="hint-close" type="button">Понятно</button>
     </div>
-    <footer>
+    <footer id="controls">
       <div id="tempo" role="group" aria-label="Темп">
         <button type="button" data-tempo="-5">−5</button>
         <button type="button" data-tempo="-1">−1</button>
@@ -67,6 +70,7 @@
         <button id="notes" type="button" hidden>К нотам</button>
         <button id="whole" type="button" hidden>Весь урок</button>
         <button id="repeat" type="button" hidden></button>
+        <button id="loop" type="button" aria-pressed="false">По кругу</button>
         <button id="stop" type="button" hidden>Стоп</button>
         <button id="main" type="button" class="main"></button>
       </div>

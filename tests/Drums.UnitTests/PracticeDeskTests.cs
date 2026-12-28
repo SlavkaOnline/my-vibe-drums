@@ -102,6 +102,24 @@ public sealed class PracticeDeskTests
     }
 
     [Fact]
+    public void Whole_lesson_is_looped_until_stopped()
+    {
+        using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");
+        desk.Press(PracticeKey.Forward);
+        desk.LoopWhole(true);
+        desk.LoopWhole(true);
+        Assert.Equal(new LoopedBars(0, 4, 0, null), desk.State.Plan.Mode.Value);
+
+        desk.Press(PracticeKey.Toggle);
+        desk.LoopWhole(false);
+        Assert.True(desk.State.Plan.IsLoop);
+
+        desk.Press(PracticeKey.Stop);
+        desk.LoopWhole(false);
+        Assert.IsType<WholeLesson>(desk.State.Plan.Mode.Value);
+    }
+
+    [Fact]
     public void Plain_arrows_change_tempo_and_the_whole_lesson_is_played()
     {
         using var desk = Open(_settings, "[1-4]\nSD | x--- ---- ---- ---- |");

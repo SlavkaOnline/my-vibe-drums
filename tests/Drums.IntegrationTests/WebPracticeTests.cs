@@ -224,6 +224,25 @@ public sealed class WebPracticeTests
     }
 
     [Fact]
+    public async Task Looped_lesson_goes_on_without_a_count_in()
+    {
+        await using var stand = await new WebStand(_clock, WebStand.Lesson(Beat)).StartAsync();
+        using var page = await OpenLessonAsync(stand);
+        await page.SendAsync(new { kind = "loop", on = true });
+        await page.WaitAsync(() => page.State.GetProperty("repeats").GetBoolean(), "повтор");
+        await PlayAsync(stand, page, [(0, WebStand.HiHat), (0, WebStand.Kick), (8000, WebStand.HiHat), (8000, WebStand.Kick)], isWhole: false);
+        await page.WaitAsync(() => Text(page.State, "stageText")!.StartsWith("проход 2", StringComparison.Ordinal), "второй проход");
+        Assert.True(page.Is("playing"));
+
+        await page.SendAsync(new { kind = "loop", on = false });
+        await SettledAsync(page);
+        Assert.True(page.State.GetProperty("repeats").GetBoolean());
+        await page.SendAsync("stop");
+        await OutcomeAsync(page);
+        Assert.Equal(PracticeKind.Loop, PastPractice.Of(stand.History.Records.Single()).Kind);
+    }
+
+    [Fact]
     public async Task Unsaved_result_is_shown_with_the_reason()
     {
         await using var stand = await new WebStand(_clock, WebStand.Lesson(Beat)).StartAsync();
