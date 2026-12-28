@@ -6,6 +6,7 @@ export const LEGEND = 46;
 export const RIGHT = 6;
 
 const MAX_ZOOM = 1.9;
+const MAX_GROWN_ZOOM = 3;
 const MIN_ZOOM = 0.6;
 const MAX_STRETCH = 1.5;
 
@@ -18,9 +19,10 @@ export function barWidth(bar, barTicks) {
 /**
  * Выбирает самый крупный масштаб, при котором видны текущий и следующий такты.
  * @param {number[]} widths ширины показываемых тактов
+ * @param {boolean} repeats после последнего такта снова идёт первый
  * @returns {{ zoom: number, left: number, isStrip: boolean, rows: { bars: { index: number, x: number, width: number }[] }[] }}
  */
-export function arrange(widths, width, height) {
+export function arrange(widths, width, height, repeats) {
   const left = LEFT + (width >= 700 ? LEGEND : 0);
   const widest = Math.max(...widths);
   for (let zoom = MAX_ZOOM; zoom >= MIN_ZOOM; zoom -= 0.05) {
@@ -31,9 +33,10 @@ export function arrange(widths, width, height) {
     }
     const rows = split(widths, room);
     if (fit >= Math.min(rows.length, 2)) {
-      return { zoom, left, isStrip: false, rows: rows.map((row) => place(widths, row, left, room)) };
+      const grown = grow(zoom, rows, widths, width, height, left);
+      return { zoom: grown, left, isStrip: false, rows: rows.map((row) => place(widths, row, left, width / grown - left - RIGHT)) };
     }
-    if (pairs(widths).every((pair) => pair <= room)) {
+    if (pairs(repeats ? [...widths, widths[0]] : widths).every((pair) => pair <= room)) {
       return { zoom, left, isStrip: true, rows: [strip(widths, left)] };
     }
   }
@@ -41,6 +44,20 @@ export function arrange(widths, width, height) {
   // Совсем тесно: один такт в строке, уменьшенный до ширины экрана.
   const zoom = Math.min(width / (left + widest + RIGHT), Math.max(height / ROW_HEIGHT, 0.3));
   return { zoom, left, isStrip: false, rows: widths.map((_, index) => place(widths, [index], left, width / zoom - left - RIGHT)) };
+}
+
+/** Если место осталось, ноты растут, пока видно столько же тактов. */
+function grow(zoom, rows, widths, width, height, left) {
+  const seen = Math.min(rows.length, Math.floor(height / (ROW_HEIGHT * zoom)));
+  let grown = zoom;
+  for (let next = zoom + 0.05; next <= MAX_GROWN_ZOOM; next += 0.05) {
+    const isSame = split(widths, width / next - left - RIGHT).join('|') === rows.join('|');
+    if (!isSame || height / (ROW_HEIGHT * next) < seen) {
+      break;
+    }
+    grown = next;
+  }
+  return grown;
 }
 
 function split(widths, room) {

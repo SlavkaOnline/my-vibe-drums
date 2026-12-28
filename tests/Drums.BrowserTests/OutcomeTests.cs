@@ -48,6 +48,7 @@ public sealed class OutcomeTests(Browser browser)
         await page.Locator("#repeat").TapAsync();
         await Expect(page.Locator("#stage")).ToContainTextAsync("проход 1");
         await Expect(page.Locator(".bar")).ToHaveCountAsync(1);
+        await CallMenuAsync(page);
         await page.Locator("#stop").TapAsync();
         await page.Locator("#whole").TapAsync();
         await Expect(page.Locator(".bar")).ToHaveCountAsync(2);
@@ -73,6 +74,7 @@ public sealed class OutcomeTests(Browser browser)
         await OpenLessonAsync(page);
 
         await MainButton(page).TapAsync();
+        await CallMenuAsync(page);
         await page.Locator("#stop").TapAsync();
         await Expect(MainButton(page)).ToHaveTextAsync("Ещё раз");
         await Expect(page.Locator("#outcome")).ToBeHiddenAsync();

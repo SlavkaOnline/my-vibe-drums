@@ -33,6 +33,32 @@ public sealed class ScorePlacingTests(Browser browser)
         }
     }
 
+    [Theory]
+    [MemberData(nameof(PageSteps.Sizes), MemberType = typeof(PageSteps))]
+    public async Task Looped_lesson_shows_its_beginning_after_the_last_bar(int width, int height)
+    {
+        await using var stand = await new WebStand(_clock, WebStand.Lesson("grid: 16\n[1-5]\nHH | xxxx xxxx xxxx xxxx |\nSD | ---- x--- ---- x--- |", tempo: 240)).StartAsync();
+        var page = await browser.OpenAsync(stand.Link, new() { Width = width, Height = height });
+        await OpenLessonAsync(page);
+        await page.Locator("#loop").TapAsync();
+        await Expect(page.Locator("#loop")).ToHaveAttributeAsync("aria-pressed", "true");
+        await MainButton(page).TapAsync();
+
+        await Expect(page.Locator("#stage")).ToHaveTextAsync("проход 1, такт 5", new() { Timeout = 10000 });
+        await page.WaitForTimeoutAsync(300);
+        Assert.True(await IsSeenAsync(page, 5));
+        Assert.True(await IsSeenAsync(page, 1) || await IsSeenAsync(page, 1, "data-next"));
+
+        await Expect(page.Locator("#stage")).ToHaveTextAsync("проход 2, такт 1");
+        Assert.True(await IsSeenAsync(page, 1));
+        await CallMenuAsync(page);
+        await page.Locator("#stop").TapAsync();
+        await page.Locator("#notes").TapAsync();
+        await page.Locator("#loop").TapAsync();
+        await Expect(page.Locator("#loop")).ToHaveAttributeAsync("aria-pressed", "false");
+        await Expect(page.Locator("[data-next]")).ToHaveCountAsync(0);
+    }
+
     [Fact]
     public async Task Turning_the_device_keeps_the_lesson_going()
     {

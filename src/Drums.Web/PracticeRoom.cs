@@ -123,6 +123,9 @@ public sealed class PracticeRoom(WebServices services) : BackgroundService
             case SetTempo { Tempo: var tempo }:
                 desk.SetTempo(tempo);
                 break;
+            case LoopLesson { IsOn: var isOn }:
+                desk.LoopWhole(isOn);
+                break;
             case RepeatWorstBar when state is { ShowsOutcome: true, Outcome.Report.WorstBar: not null }:
                 desk.Press(PracticeKey.Setup);
                 break;

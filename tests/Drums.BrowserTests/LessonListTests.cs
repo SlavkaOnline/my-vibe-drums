@@ -90,6 +90,7 @@ public sealed class LessonListTests(Browser browser)
         await Expect(page.Locator("#hint")).ToBeHiddenAsync();
         await MainButton(page).TapAsync();
         await page.WaitForFunctionAsync("() => locks === 1");
+        await CallMenuAsync(page);
         await MainButton(page).TapAsync();
         await page.WaitForFunctionAsync("() => locks === 0");
     }

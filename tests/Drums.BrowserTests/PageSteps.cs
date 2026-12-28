@@ -19,6 +19,14 @@ public static class PageSteps
 
     public static ILocator Head(IPage page, int note) => page.Locator($".head[data-note='{note}']");
 
+    /// <summary>Во время игры меню скрыто, и до его кнопок нужно ещё добраться.</summary>
+    public static async Task CallMenuAsync(IPage page)
+    {
+        await Expect(page.Locator("#controls")).ToBeHiddenAsync();
+        await page.Locator("#menu").TapAsync();
+        await Expect(page.Locator("#controls")).ToBeVisibleAsync();
+    }
+
     public static async Task OpenLessonAsync(IPage page)
     {
         await page.GetByRole(AriaRole.Button, new() { Name = "Урок t" }).TapAsync();
@@ -34,11 +42,14 @@ public static class PageSteps
         }
     }
 
-    public static Task<bool> IsSeenAsync(IPage page, int bar) => page.EvaluateAsync<bool>("""
-        (number) => {
+    public static Task<bool> IsSeenAsync(IPage page, int bar, string kind = "data-bar") => page.EvaluateAsync<bool>("""
+        ([kind, number]) => {
           const screen = document.getElementById('score').getBoundingClientRect();
-          const heads = [...document.querySelectorAll(`.bar[data-bar='${number}'] .head`)].map((head) => head.getBoundingClientRect());
-          return heads.length > 0 && heads.every((box) => box.left >= screen.left - 1 && box.right <= screen.right + 1 && box.top >= screen.top - 1 && box.bottom <= screen.bottom + 1);
+          const isInside = (box) => box.left >= screen.left - 1 && box.right <= screen.right + 1 && box.top >= screen.top - 1 && box.bottom <= screen.bottom + 1;
+          return [...document.querySelectorAll(`[${kind}='${number}']`)].some((bar) => {
+            const heads = [...bar.querySelectorAll('.head')];
+            return heads.length > 0 && heads.every((head) => isInside(head.getBoundingClientRect()));
+          });
         }
-        """, bar);
+        """, new object[] { kind, bar });
 }

@@ -2,6 +2,7 @@ import { Awake } from './awake.js';
 import { Link } from './link.js';
 import { Cursor, ServerClock } from './position.js';
 import { ScoreView } from './score.js';
+import { onSwipe } from './swipe.js';
 
 const TICKS_PER_WHOLE = 48;
 const $ = (id) => document.getElementById(id);
@@ -17,6 +18,7 @@ let state = null;
 let drawn = '';
 let isOffline = false;
 let isHintClosed = false;
+let isMenuOpen = true;
 let wanted = null;
 let forgetWanted = 0;
 
@@ -40,12 +42,18 @@ link.addEventListener('lessons', ({ detail }) => {
 link.addEventListener('score', ({ detail }) => {
   score = detail;
   state = wanted = null;
+  isMenuOpen = true;
   drawn = '';
   cursor.reset();
   $('title').textContent = score.title;
 });
 link.addEventListener('state', ({ detail }) => {
+  const wasMoving = isMoving();
   state = detail;
+  if (isMoving() !== wasMoving) {
+    // Во время игры место нужно нотам, а на паузе и после урока - кнопкам.
+    isMenuOpen = !isMoving();
+  }
   // Ответ на первое из быстрых нажатий ещё не отменяет следующие.
   if ((state.nextTempo ?? state.tempo) === wanted) {
     wanted = null;
@@ -91,6 +99,8 @@ function showLessons({ lessons, broken, problem }) {
 const isActive = () => ['counting', 'playing', 'paused'].includes(state?.stage);
 const isMoving = () => ['counting', 'playing'].includes(state?.stage);
 
+const isWholeLoop = () => state.loops && state.fromTick === 0 && state.toTick === score.bars.length * score.barTicks;
+
 function showState() {
   const { outcome, stage } = state;
   $('stage').textContent = state.stageText;
@@ -102,7 +112,9 @@ function showState() {
 
   $('main').textContent = { counting: 'Пауза', playing: 'Пауза', paused: 'Продолжить', finished: 'Ещё раз' }[stage] ?? 'Играть';
   $('stop').hidden = !isActive();
-  $('whole').hidden = isActive() || !state.loops;
+  $('whole').hidden = isActive() || !state.loops || isWholeLoop();
+  $('loop').hidden = isActive() || outcome !== null;
+  $('loop').setAttribute('aria-pressed', isWholeLoop());
   $('notes').hidden = !outcome;
   $('repeat').hidden = !outcome?.worstBar;
   $('repeat').textContent = `Повторить такт ${outcome?.worstBar}`;
@@ -110,6 +122,13 @@ function showState() {
   $('hint').hidden = isHintClosed || Awake.isPossible || stage !== 'ready';
   $('hint-text').textContent = Awake.advice;
   awake.want(isMoving());
+
+  const isShown = isMenuOpen || outcome !== null;
+  $('controls').hidden = !isShown;
+  $('menu').hidden = outcome !== null;
+  $('menu').textContent = isShown ? '▾' : '▴';
+  $('menu').ariaLabel = isShown ? 'Скрыть меню' : 'Показать меню';
+  $('menu').setAttribute('aria-expanded', isShown);
 
   $('outcome').hidden = !outcome;
   if (outcome) {
@@ -138,10 +157,10 @@ function place(tag, name, { percent, mistakes }, isWorst) {
 /** Ноты строятся заново, только если изменились такты или размер экрана. */
 function drawScore() {
   const box = $('score');
-  const next = [score.id, state.fromTick, state.toTick, box.clientWidth, box.clientHeight].join();
+  const next = [score.id, state.fromTick, state.toTick, state.repeats, box.clientWidth, box.clientHeight].join();
   if (next !== drawn) {
     drawn = next;
-    view.draw(score, state.fromTick, state.toTick);
+    view.draw(score, state.fromTick, state.toTick, state.repeats);
   }
   view.mark(state.results, state.extras);
 }
@@ -173,6 +192,13 @@ function frame() {
 
 // Команды
 
+function openMenu(isOpen) {
+  if (state && !state.outcome && isOpen !== isMenuOpen) {
+    isMenuOpen = isOpen;
+    showState();
+  }
+}
+
 function press(id) {
   const button = $(id);
   if (!button.hidden && !button.disabled) {
@@ -195,9 +221,12 @@ function changeTempo(by) {
 $('back').onclick = () => link.send('close');
 $('stop').onclick = () => link.send('stop');
 $('whole').onclick = () => link.send('whole');
+$('loop').onclick = () => link.send('loop', { on: !isWholeLoop() });
 $('repeat').onclick = () => link.send('repeatWorst');
 $('notes').onclick = () => link.send('closeOutcome');
 $('main').onclick = () => link.send({ counting: 'pause', playing: 'pause', paused: 'resume' }[state?.stage] ?? 'start');
+$('menu').onclick = () => openMenu(!isMenuOpen);
+onSwipe($('practice'), (direction) => openMenu(direction === 'up'));
 $('hint-close').onclick = () => {
   isHintClosed = true;
   showState();
